@@ -107,9 +107,9 @@ fun SystemSettingsScreen(
         SystemCardSection(title = "AUDIO & VOICE FILE") {
           Text(
             text = if (hasCustomAudio) {
-              "Custom \"I am thou\" contract audio file is loaded and active for bond awakenings."
+              "Custom contract audio file is active. Tap below to revert to the built-in \"I am thou\" voice clip."
             } else {
-              "Load your custom \"I am thou\" attendant voice clip, or use the built-in Velvet Room harmonic chime."
+              "Built-in \"I am thou, Thou art I\" voice clip is bundled and preloaded for instant playback. You can also load a custom audio file."
             },
             style = MaterialTheme.typography.bodySmall.copy(
               color = palette.textMuted,
@@ -137,7 +137,7 @@ fun SystemSettingsScreen(
             )
             if (hasCustomAudio) {
               PersonaCtaButton(
-                text = "USE SYNTH",
+                text = "USE BUNDLED",
                 onClick = onClearAudioClick,
                 backgroundColor = palette.cardBackground,
                 contentColor = palette.textMain,

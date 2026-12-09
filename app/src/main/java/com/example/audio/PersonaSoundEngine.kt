@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.net.Uri
 import android.util.Log
+import com.example.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +22,14 @@ class PersonaSoundEngine(context: Context) {
   private val appContext = context.applicationContext
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val customAudioFile = File(appContext.filesDir, "contract_bond_audio")
-  private var mediaPlayer: MediaPlayer? = null
+  private val lock = Any()
+
+  @Volatile private var preparedPlayer: MediaPlayer? = null
+  @Volatile private var isPrepared: Boolean = false
+
+  init {
+    preloadContractPlayer()
+  }
 
   fun hasCustomContractAudio(): Boolean = customAudioFile.exists() && customAudioFile.length() > 0L
 
@@ -32,7 +40,11 @@ class PersonaSoundEngine(context: Context) {
           input.copyTo(output)
         }
       }
-      hasCustomContractAudio()
+      val saved = hasCustomContractAudio()
+      if (saved) {
+        preloadContractPlayer()
+      }
+      saved
     } catch (e: Exception) {
       Log.e("PersonaSoundEngine", "Failed saving custom audio", e)
       false
@@ -40,42 +52,128 @@ class PersonaSoundEngine(context: Context) {
   }
 
   fun clearCustomContractAudio() {
-    stopMediaPlayer()
     if (customAudioFile.exists()) {
       customAudioFile.delete()
     }
+    preloadContractPlayer()
   }
 
   fun playContractAwakening() {
-    stopMediaPlayer()
-    if (hasCustomContractAudio()) {
-      try {
-        val mp = MediaPlayer().apply {
-          setAudioAttributes(
-            AudioAttributes.Builder()
-              .setUsage(AudioAttributes.USAGE_MEDIA)
-              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-              .build()
-          )
-          setDataSource(customAudioFile.absolutePath)
-          setOnCompletionListener {
-            it.release()
-            if (mediaPlayer === it) mediaPlayer = null
+    synchronized(lock) {
+      val player = preparedPlayer
+      if (player != null && isPrepared) {
+        try {
+          if (player.isPlaying) {
+            player.pause()
           }
-          prepare()
-          start()
+          player.seekTo(0)
+          player.start()
+          return
+        } catch (e: Exception) {
+          Log.w("PersonaSoundEngine", "Preloaded playback failed, recreating", e)
         }
-        mediaPlayer = mp
-        return
-      } catch (e: Exception) {
-        Log.w("PersonaSoundEngine", "Custom audio failed, falling back to synth chord", e)
       }
     }
-    playVelvetRoomChord()
+    // Fallback: create, prepare, and play immediately on IO thread, then preload next
+    scope.launch {
+      try {
+        releasePlayerLocked()
+        val mp = buildMediaPlayer()
+        mp.prepare()
+        synchronized(lock) {
+          preparedPlayer = mp
+          isPrepared = true
+          mp.start()
+        }
+      } catch (e: Exception) {
+        Log.w("PersonaSoundEngine", "Bundled audio playback failed, using synth chord", e)
+        playVelvetRoomChord()
+      }
+    }
   }
 
   fun stopContractAudio() {
-    stopMediaPlayer()
+    synchronized(lock) {
+      val player = preparedPlayer ?: return
+      try {
+        if (player.isPlaying) {
+          player.pause()
+        }
+        if (isPrepared) {
+          player.seekTo(0)
+        }
+      } catch (_: Exception) {
+      }
+    }
+  }
+
+  private fun preloadContractPlayer() {
+    scope.launch {
+      try {
+        releasePlayerLocked()
+        val mp = buildMediaPlayer()
+        mp.setOnPreparedListener { readyPlayer ->
+          synchronized(lock) {
+            if (preparedPlayer === readyPlayer) {
+              isPrepared = true
+            }
+          }
+        }
+        mp.setOnCompletionListener { completed ->
+          synchronized(lock) {
+            if (preparedPlayer === completed && isPrepared) {
+              try {
+                completed.seekTo(0)
+              } catch (_: Exception) {
+              }
+            }
+          }
+        }
+        synchronized(lock) {
+          preparedPlayer = mp
+          isPrepared = false
+        }
+        mp.prepareAsync()
+      } catch (e: Exception) {
+        Log.w("PersonaSoundEngine", "Failed preloading contract audio", e)
+      }
+    }
+  }
+
+  private fun buildMediaPlayer(): MediaPlayer {
+    val attrs = AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_MEDIA)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+      .build()
+
+    return if (hasCustomContractAudio()) {
+      MediaPlayer().apply {
+        setAudioAttributes(attrs)
+        setDataSource(customAudioFile.absolutePath)
+      }
+    } else {
+      MediaPlayer().apply {
+        setAudioAttributes(attrs)
+        appContext.resources.openRawResourceFd(R.raw.bond).use { afd ->
+          setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+        }
+      }
+    }
+  }
+
+  private fun releasePlayerLocked() {
+    synchronized(lock) {
+      isPrepared = false
+      try {
+        preparedPlayer?.let { mp ->
+          if (mp.isPlaying) mp.stop()
+          mp.release()
+        }
+      } catch (_: Exception) {
+      } finally {
+        preparedPlayer = null
+      }
+    }
   }
 
   fun playStatUpChime() {
@@ -109,18 +207,6 @@ class PersonaSoundEngine(context: Context) {
         launch { playTonePcm(freq, 1800, 0.14f) }
         delay(115)
       }
-    }
-  }
-
-  private fun stopMediaPlayer() {
-    try {
-      mediaPlayer?.let { mp ->
-        if (mp.isPlaying) mp.stop()
-        mp.release()
-      }
-    } catch (_: Exception) {
-    } finally {
-      mediaPlayer = null
     }
   }
 
