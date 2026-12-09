@@ -244,11 +244,13 @@ class PersonaViewModel(
 
   fun openDetail(linkId: String) {
     soundEngine.playMenuOpen()
+    soundEngine.setDossierOpen(true)
     _activeDetailId.value = linkId
   }
 
   fun closeDetail() {
     soundEngine.playMenuClose()
+    soundEngine.setDossierOpen(false)
     _activeDetailId.value = null
   }
 
@@ -275,19 +277,26 @@ class PersonaViewModel(
     viewModelScope.launch {
       repository.addSocialLink(currentUserId, cleanName, cleanRole, arcana, cleanRank, description)
         .onSuccess { newId ->
-          soundEngine.playContractAwakening(arcana = arcana, isMaxRank = false)
-          _contractCeremony.value = ContractCeremonyState(
+          val celebration = RankUpCelebration(
+            linkId = newId,
+            newRank = cleanRank,
             arcana = arcana,
-            mode = ContractCeremonyMode.NEW_BOND,
-            followUpRankUp = RankUpCelebration(
-              linkId = newId,
-              newRank = cleanRank,
-              arcana = arcana,
-              role = cleanRole,
-              name = cleanName,
-              isInitialCreation = true
-            )
+            role = cleanRole,
+            name = cleanName,
+            isInitialCreation = true
           )
+          if (cleanRank >= 10) {
+            // Created directly at Rank 10: go straight to Rank 10 splash -> Max Rank 10 awakening
+            soundEngine.startRankUp(10)
+            _rankUpCelebration.value = celebration
+          } else {
+            soundEngine.playContractAwakening(arcana = arcana, isMaxRank = false)
+            _contractCeremony.value = ContractCeremonyState(
+              arcana = arcana,
+              mode = ContractCeremonyMode.NEW_BOND,
+              followUpRankUp = celebration
+            )
+          }
         }
         .onFailure {
           showToast(it.localizedMessage ?: "Failed to create Social Link")
@@ -327,7 +336,10 @@ class PersonaViewModel(
     viewModelScope.launch {
       repository.deleteSocialLink(currentUserId, linkId)
         .onSuccess {
-          if (_activeDetailId.value == linkId) _activeDetailId.value = null
+          if (_activeDetailId.value == linkId) {
+            _activeDetailId.value = null
+            soundEngine.setDossierOpen(false)
+          }
           showToast("BOND SEVERED")
         }
         .onFailure {
@@ -351,7 +363,7 @@ class PersonaViewModel(
         newRank = nextRank,
         latestEventNote = link.latestEventNote
       ).onSuccess {
-        soundEngine.playRankUpSequence(nextRank)
+        soundEngine.startRankUp(nextRank)
         _rankUpCelebration.value = RankUpCelebration(
           linkId = link.id,
           newRank = nextRank,
@@ -369,10 +381,11 @@ class PersonaViewModel(
   fun dismissRankUpSplash() {
     val celebration = _rankUpCelebration.value
     _rankUpCelebration.value = null
-    soundEngine.stopRankUpSequence()
+    val enteringMax = (celebration?.newRank ?: 0) >= 10
+    soundEngine.stopRankUp(enteringMaxCeremony = enteringMax)
     soundEngine.playUiPress()
     if (celebration != null) {
-      if (celebration.newRank >= 10) {
+      if (enteringMax) {
         // Rank 10 Maxed Awakening hits only after hitting rank 10!
         soundEngine.playContractAwakening(
           arcana = celebration.arcana,
@@ -468,7 +481,7 @@ class PersonaViewModel(
     soundEngine.playUiPress()
 
     if (current?.followUpRankUp != null) {
-      soundEngine.playRankUpSequence(current.followUpRankUp.newRank)
+      soundEngine.startRankUp(current.followUpRankUp.newRank)
       _rankUpCelebration.value = current.followUpRankUp
     } else if (current?.pendingMemoryAfter != null) {
       soundEngine.playMenuOpen()

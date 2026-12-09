@@ -33,4 +33,21 @@ class ExampleRobolectricTest {
       assertEquals("Missing $expected", true, files.contains(expected))
     }
   }
+
+  @Test
+  fun `voice resolution maps distinct arcanas and rank 10 vs new bond`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val engine = com.example.audio.PersonaSoundEngine(context)
+    assertEquals("sfx/new_0.mp3", engine.resolveVoiceAsset("Fool", isMaxRank = false, useRomanceVariant = false))
+    assertEquals("sfx/new_1.mp3", engine.resolveVoiceAsset("Magician", isMaxRank = false, useRomanceVariant = false))
+    assertEquals("sfx/new_18.mp3", engine.resolveVoiceAsset("Moon", isMaxRank = false, useRomanceVariant = false))
+    assertEquals("sfx/max_1.mp3", engine.resolveVoiceAsset("Magician", isMaxRank = true, useRomanceVariant = false))
+    assertEquals("sfx/max_6.mp3", engine.resolveVoiceAsset("Lovers", isMaxRank = true, useRomanceVariant = false))
+    assertEquals("sfx/max_r6.mp3", engine.resolveVoiceAsset("Lovers", isMaxRank = true, useRomanceVariant = true))
+    assertEquals("sfx/max_18.mp3", engine.resolveVoiceAsset("Moon", isMaxRank = true, useRomanceVariant = false))
+    assertEquals("sfx/max_21.mp3", engine.resolveVoiceAsset("Aeon", isMaxRank = true, useRomanceVariant = false))
+    assertEquals(null, engine.resolveVoiceAsset("Fool", isMaxRank = true, useRomanceVariant = false))
+    assertEquals(null, engine.resolveVoiceAsset("Judgement", isMaxRank = true, useRomanceVariant = false))
+    engine.releaseAll()
+  }
 }

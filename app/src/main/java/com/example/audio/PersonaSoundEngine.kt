@@ -32,10 +32,13 @@ enum class SfxId(val assetPath: String, val volume: Float = 0.85f) {
 }
 
 enum class BgmMode(val assetPath: String, val defaultVolume: Float) {
-  AMBIENT_NORMAL("sfx/bgm.mp3", 0.22f),
-  AMBIENT_MAX("sfx/maxbgm.mp3", 0.24f),
-  CEREMONY_NEW("sfx/bgm.mp3", 0.24f),
-  CEREMONY_MAX("sfx/maxbgm.mp3", 0.26f)
+  AMBIENT_NORMAL("sfx/bgm.mp3", 0.42f),
+  AMBIENT_DOSSIER("sfx/bgm.mp3", 0.52f),
+  AMBIENT_MAX("sfx/maxbgm.mp3", 0.44f),
+  RANK_UP_NORMAL("sfx/bgm.mp3", 0.62f),
+  RANK_UP_MAX("sfx/maxbgm.mp3", 0.65f),
+  CEREMONY_NEW("sfx/bgm.mp3", 0.36f),
+  CEREMONY_MAX("sfx/maxbgm.mp3", 0.38f)
 }
 
 class PersonaSoundEngine(context: Context) {
@@ -58,6 +61,8 @@ class PersonaSoundEngine(context: Context) {
   @Volatile private var bgmPlayer: MediaPlayer? = null
   @Volatile private var currentBgmMode: BgmMode? = null
   @Volatile private var ambientAllMax: Boolean = false
+  @Volatile private var isDossierOpen: Boolean = false
+  @Volatile private var isRankUpActive: Boolean = false
   @Volatile private var isCeremonyActive: Boolean = false
   @Volatile private var isAppInForeground: Boolean = true
 
@@ -67,6 +72,7 @@ class PersonaSoundEngine(context: Context) {
     private set
   @Volatile var romanceRouteEnabled: Boolean = prefs.getBoolean(KEY_ROMANCE_ROUTE, false)
     private set
+  @Volatile private var customAudioActive: Boolean = prefs.getBoolean(KEY_CUSTOM_AUDIO_ACTIVE, false)
 
   private var rankUpJob: Job? = null
   private var statUpJob: Job? = null
@@ -92,6 +98,7 @@ class PersonaSoundEngine(context: Context) {
 
     preloadAllSfx()
     preloadDefaultVoice()
+    syncBgmState()
   }
 
   private fun preloadAllSfx() {
@@ -154,10 +161,19 @@ class PersonaSoundEngine(context: Context) {
     prefs.edit().putBoolean(KEY_ROMANCE_ROUTE, enabled).apply()
   }
 
+  fun setDossierOpen(open: Boolean) {
+    if (isDossierOpen != open) {
+      isDossierOpen = open
+      if (!isCeremonyActive && !isRankUpActive) {
+        syncBgmState()
+      }
+    }
+  }
+
   fun setAmbientAllMax(allMax: Boolean) {
     if (ambientAllMax != allMax) {
       ambientAllMax = allMax
-      if (!isCeremonyActive) {
+      if (!isCeremonyActive && !isRankUpActive) {
         syncBgmState()
       }
     }
@@ -173,7 +189,8 @@ class PersonaSoundEngine(context: Context) {
     }
   }
 
-  fun hasCustomContractAudio(): Boolean = customAudioFile.exists() && customAudioFile.length() > 0L
+  fun hasCustomContractAudio(): Boolean =
+    customAudioActive && customAudioFile.exists() && customAudioFile.length() > 0L
 
   fun saveCustomContractAudio(uri: Uri): Boolean {
     return try {
@@ -182,7 +199,9 @@ class PersonaSoundEngine(context: Context) {
           input.copyTo(output)
         }
       }
-      val saved = hasCustomContractAudio()
+      val saved = customAudioFile.exists() && customAudioFile.length() > 0L
+      customAudioActive = saved
+      prefs.edit().putBoolean(KEY_CUSTOM_AUDIO_ACTIVE, saved).apply()
       if (saved) {
         preloadDefaultVoice()
       }
@@ -194,6 +213,8 @@ class PersonaSoundEngine(context: Context) {
   }
 
   fun clearCustomContractAudio() {
+    customAudioActive = false
+    prefs.edit().putBoolean(KEY_CUSTOM_AUDIO_ACTIVE, false).apply()
     if (customAudioFile.exists()) {
       customAudioFile.delete()
     }
@@ -232,7 +253,14 @@ class PersonaSoundEngine(context: Context) {
     }
   }
 
-  fun playRankUpSequence(newRank: Int) {
+  fun startRankUp(newRank: Int) {
+    isCeremonyActive = false
+    isRankUpActive = true
+    if (bgmEnabled && isAppInForeground) {
+      val bgmMode = if (newRank >= 10) BgmMode.RANK_UP_MAX else BgmMode.RANK_UP_NORMAL
+      switchBgmTo(bgmMode, bgmMode.defaultVolume)
+    }
+
     if (!sfxEnabled) return
     rankUpJob?.cancel()
     rankUpJob = scope.launch {
@@ -250,8 +278,12 @@ class PersonaSoundEngine(context: Context) {
     }
   }
 
-  fun stopRankUpSequence() {
+  fun stopRankUp(enteringMaxCeremony: Boolean = false) {
     rankUpJob?.cancel()
+    isRankUpActive = false
+    if (!enteringMaxCeremony) {
+      syncBgmState()
+    }
   }
 
   fun playContractAwakening(
@@ -259,34 +291,49 @@ class PersonaSoundEngine(context: Context) {
     isMaxRank: Boolean = false,
     useRomanceVariant: Boolean = romanceRouteEnabled
   ) {
+    isRankUpActive = false
     isCeremonyActive = true
-    val targetBgm = if (isMaxRank) BgmMode.CEREMONY_MAX else BgmMode.CEREMONY_NEW
-    startCeremonyBgm(targetBgm)
+    rankUpJob?.cancel()
+    voiceJob?.cancel()
 
     val assetPath = resolveVoiceAsset(arcana, isMaxRank, useRomanceVariant)
-    if (assetPath == null) {
-      // Arcanas without a Rank-10 Velvet Room line (e.g., Fool / Judgement / World)
+    val targetKey = if (!isMaxRank && hasCustomContractAudio()) CUSTOM_SENTINEL else assetPath
+
+    val targetBgm = if (isMaxRank) BgmMode.CEREMONY_MAX else BgmMode.CEREMONY_NEW
+    val bgmVol = if (assetPath == null) 0.60f else targetBgm.defaultVolume
+    if (bgmEnabled && isAppInForeground) {
+      switchBgmTo(targetBgm, volume = bgmVol)
+    }
+
+    if (targetKey == null) {
+      // Fool & Judgement have no separate Rank-10 voice clip; play Rank-10 chord over maxbgm
+      synchronized(voiceLock) {
+        releaseVoiceLocked()
+      }
       playSfx(SfxId.RANK_BIG)
       return
     }
 
-    voiceJob?.cancel()
+    synchronized(voiceLock) {
+      val existing = voicePlayer
+      if (existing != null && voicePrepared && currentVoiceAsset == targetKey) {
+        try {
+          if (existing.isPlaying) existing.pause()
+          existing.seekTo(0)
+          existing.setVolume(1.0f, 1.0f)
+          existing.start()
+          return
+        } catch (e: Exception) {
+          Log.w(TAG, "Reusing prepared voice failed for $targetKey", e)
+        }
+      }
+      // Always tear down previous voice immediately so an old clip can never linger or play instead
+      releaseVoiceLocked()
+    }
+
     voiceJob = scope.launch {
       try {
-        val targetKey = if (!isMaxRank && hasCustomContractAudio()) CUSTOM_SENTINEL else assetPath
-        synchronized(voiceLock) {
-          val existing = voicePlayer
-          if (existing != null && voicePrepared && currentVoiceAsset == targetKey) {
-            if (existing.isPlaying) existing.pause()
-            existing.seekTo(0)
-            existing.setVolume(1.0f, 1.0f)
-            existing.start()
-            return@launch
-          }
-          releaseVoiceLocked()
-        }
-
-        val mp = buildVoicePlayer(if (targetKey == CUSTOM_SENTINEL) null else assetPath)
+        val mp = buildVoicePlayer(if (targetKey == CUSTOM_SENTINEL) null else targetKey)
         mp.prepare()
         mp.setVolume(1.0f, 1.0f)
         mp.setOnCompletionListener {
@@ -299,7 +346,7 @@ class PersonaSoundEngine(context: Context) {
           mp.start()
         }
       } catch (e: Exception) {
-        Log.w(TAG, "Voice playback failed for $arcana ($assetPath)", e)
+        Log.w(TAG, "Voice playback failed for $arcana ($targetKey)", e)
       }
     }
   }
@@ -320,7 +367,7 @@ class PersonaSoundEngine(context: Context) {
     syncBgmState()
   }
 
-  private fun resolveVoiceAsset(
+  internal fun resolveVoiceAsset(
     arcana: String,
     isMaxRank: Boolean,
     useRomanceVariant: Boolean
@@ -332,7 +379,7 @@ class PersonaSoundEngine(context: Context) {
       when {
         idx == null -> null
         useRomanceVariant && idx in ROMANCE_MAX_INDICES -> "sfx/max_r${idx}.mp3"
-        idx == 0 || idx == 20 -> null // Fool & Judgement have no separate Rank 10 voice line
+        idx == 0 || idx == 20 -> null
         idx in 1..21 -> "sfx/max_${idx}.mp3"
         else -> null
       }
@@ -367,19 +414,11 @@ class PersonaSoundEngine(context: Context) {
     }
   }
 
-  private fun startCeremonyBgm(mode: BgmMode) {
-    if (!isAppInForeground) return
-    if (!bgmEnabled && mode != BgmMode.CEREMONY_MAX && mode != BgmMode.CEREMONY_NEW) return
-    // Play ceremony BGM softly whenever BGM is enabled (or if no voice track exists for max rank)
-    if (!bgmEnabled) return
-    switchBgmTo(mode, volume = mode.defaultVolume)
-  }
-
   private fun restoreCeremonyBgmVolume() {
     if (!isCeremonyActive || !bgmEnabled || !isAppInForeground) return
     synchronized(bgmLock) {
       try {
-        bgmPlayer?.setVolume(0.38f, 0.38f)
+        bgmPlayer?.setVolume(0.58f, 0.58f)
       } catch (_: Exception) {
       }
     }
@@ -390,19 +429,24 @@ class PersonaSoundEngine(context: Context) {
       pauseBgmLocked()
       return
     }
-    if (isCeremonyActive) return
-    val target = if (ambientAllMax) BgmMode.AMBIENT_MAX else BgmMode.AMBIENT_NORMAL
+    if (isCeremonyActive || isRankUpActive) return
+    val target = when {
+      ambientAllMax -> BgmMode.AMBIENT_MAX
+      isDossierOpen -> BgmMode.AMBIENT_DOSSIER
+      else -> BgmMode.AMBIENT_NORMAL
+    }
     switchBgmTo(target, volume = target.defaultVolume)
   }
 
   private fun switchBgmTo(mode: BgmMode, volume: Float) {
     scope.launch {
       synchronized(bgmLock) {
-        if (!isAppInForeground) return@launch
+        if (!isAppInForeground || !bgmEnabled) return@launch
         val existing = bgmPlayer
-        if (existing != null && currentBgmMode == mode) {
+        if (existing != null && currentBgmMode?.assetPath == mode.assetPath) {
           try {
             existing.setVolume(volume, volume)
+            currentBgmMode = mode
             if (!existing.isPlaying) {
               existing.start()
             }
@@ -516,6 +560,7 @@ class PersonaSoundEngine(context: Context) {
     const val KEY_SFX_ENABLED = "sfx_enabled"
     const val KEY_BGM_ENABLED = "bgm_enabled"
     const val KEY_ROMANCE_ROUTE = "romance_route_enabled"
+    const val KEY_CUSTOM_AUDIO_ACTIVE = "custom_audio_active"
     const val CUSTOM_SENTINEL = "__CUSTOM_AUDIO__"
     val ROMANCE_MAX_INDICES = setOf(2, 3, 6, 8, 11)
   }
