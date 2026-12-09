@@ -1,0 +1,482 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.audio.PersonaSoundEngine
+import com.example.data.PersonaRepository
+import com.example.data.attemptAutoSignIn
+import com.example.data.authStateFlow
+import com.example.data.signOutUser
+import com.example.model.MainTab
+import com.example.model.SocialLink
+import com.example.ui.components.AddEditBondDialog
+import com.example.ui.components.CompanionDossierOverlay
+import com.example.ui.components.ConfirmActionDialog
+import com.example.ui.components.ContractAwakeningOverlay
+import com.example.ui.components.EventMemoryDialog
+import com.example.ui.components.MusicNoteParticlesLayer
+import com.example.ui.components.NoteParticle
+import com.example.ui.components.PersonaHeaderBar
+import com.example.ui.components.PersonaToastBanner
+import com.example.ui.components.RankUpCinematicOverlay
+import com.example.ui.components.TimeTransitionOverlay
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.BondsListScreen
+import com.example.ui.screens.SocialStatsScreen
+import com.example.ui.screens.StatusHomeScreen
+import com.example.ui.screens.SystemSettingsScreen
+import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.LocalPersonaPalette
+import com.example.ui.theme.SLinkTheme
+import com.example.viewmodel.PersonaViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    enableEdgeToEdge()
+    setContent {
+      AppContent()
+    }
+  }
+}
+
+@Composable
+fun AppContent() {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val auth = remember { Firebase.auth }
+  val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+
+  LaunchedEffect(Unit) {
+    if (auth.currentUser == null) {
+      val cm = CredentialManager.create(context)
+      attemptAutoSignIn(
+        context = context,
+        credentialManager = cm,
+        onAuthSuccess = {},
+        onUnauthenticated = {},
+        scope = scope
+      )
+    }
+  }
+
+  val user = currentUser
+  if (user == null) {
+    SLinkTheme {
+      AuthScreen(onAuthSuccess = {})
+    }
+  } else {
+    val uid = user.uid
+    key(uid) {
+      val vm: PersonaViewModel = viewModel(
+        key = uid,
+        factory = viewModelFactory {
+          initializer {
+            val app = checkNotNull(this[APPLICATION_KEY]) {
+              "APPLICATION_KEY missing from CreationExtras"
+            }
+            val databaseId = app.getString(R.string.firestore_database_id)
+            val db = FirebaseFirestore.getInstance(databaseId)
+            val repo = PersonaRepository(db)
+            val soundEngine = PersonaSoundEngine(app)
+            PersonaViewModel(
+              repository = repo,
+              soundEngine = soundEngine,
+              currentUserId = uid
+            )
+          }
+        }
+      )
+      SLinkMainApp(
+        viewModel = vm,
+        userEmail = user.email,
+        onSignOut = {
+          val cm = CredentialManager.create(context)
+          signOutUser(cm, scope)
+        }
+      )
+    }
+  }
+}
+
+@Composable
+fun SLinkMainApp(
+  viewModel: PersonaViewModel,
+  userEmail: String?,
+  onSignOut: () -> Unit
+) {
+  val context = LocalContext.current
+  val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+  val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+  val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+  val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
+  val linksState by viewModel.socialLinksState.collectAsStateWithLifecycle()
+  val filteredLinks by viewModel.filteredLinks.collectAsStateWithLifecycle()
+  val recentLinks by viewModel.recentLinks.collectAsStateWithLifecycle()
+  val statsMap by viewModel.activeThemeStats.collectAsStateWithLifecycle()
+  val activeDetailLink by viewModel.activeDetailLink.collectAsStateWithLifecycle()
+  val contractArcana by viewModel.contractArcana.collectAsStateWithLifecycle()
+  val rankUpCelebration by viewModel.rankUpCelebration.collectAsStateWithLifecycle()
+  val eventMemoryTarget by viewModel.eventMemoryTarget.collectAsStateWithLifecycle()
+  val timeSlashPeriod by viewModel.timeSlashPeriod.collectAsStateWithLifecycle()
+  val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+  val hasCustomAudio by viewModel.hasCustomAudio.collectAsStateWithLifecycle()
+
+  var bondDialogVisible by remember { mutableStateOf(false) }
+  var editingBond by remember { mutableStateOf<SocialLink?>(null) }
+  var confirmResetVisible by remember { mutableStateOf(false) }
+  var confirmSeverBond by remember { mutableStateOf<SocialLink?>(null) }
+
+  val particles = remember { mutableStateListOf<NoteParticle>() }
+  var particleIdCounter by remember { mutableLongStateOf(0L) }
+  val noteSymbols = remember { listOf("♪", "♫", "♬", "♩") }
+
+  val audioPickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri != null) {
+      viewModel.saveCustomAudio(uri)
+    }
+  }
+
+  val exportJsonLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("application/json")
+  ) { uri ->
+    if (uri != null) {
+      try {
+        val json = viewModel.buildBackupJson()
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+          out.write(json.toByteArray(Charsets.UTF_8))
+        }
+        viewModel.showToast("BACKUP FILE DOWNLOADED")
+      } catch (_: Exception) {
+        viewModel.showToast("FAILED TO WRITE BACKUP FILE")
+      }
+    }
+  }
+
+  val importJsonLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri != null) {
+      try {
+        val jsonText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        if (!jsonText.isNullOrBlank()) {
+          viewModel.importBackupJson(jsonText)
+        } else {
+          viewModel.showToast("EMPTY BACKUP FILE")
+        }
+      } catch (_: Exception) {
+        viewModel.showToast("UNABLE TO READ BACKUP FILE")
+      }
+    }
+  }
+
+  SLinkTheme(mode = themeMode) {
+    val palette = LocalPersonaPalette.current
+
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(palette.appBackgroundBrush)
+    ) {
+      Column(modifier = Modifier.fillMaxSize()) {
+        PersonaHeaderBar(
+          onDateTimeClick = { viewModel.triggerTimeTransition() }
+        )
+
+        Box(modifier = Modifier.weight(1f)) {
+          when (selectedTab) {
+            MainTab.STATUS -> StatusHomeScreen(
+              themeMode = themeMode,
+              statsMap = statsMap,
+              recentLinks = recentLinks,
+              linksState = linksState,
+              onQuickAddClick = {
+                editingBond = null
+                bondDialogVisible = true
+              },
+              onBondClick = { viewModel.openDetail(it.id) }
+            )
+
+            MainTab.BONDS -> BondsListScreen(
+              searchQuery = searchQuery,
+              sortOption = sortOption,
+              filteredLinks = filteredLinks,
+              linksState = linksState,
+              onSearchChange = { viewModel.updateSearchQuery(it) },
+              onSortChange = { viewModel.updateSortOption(it) },
+              onEstablishBondClick = {
+                editingBond = null
+                bondDialogVisible = true
+              },
+              onBondClick = { viewModel.openDetail(it.id) }
+            )
+
+            MainTab.STATS -> SocialStatsScreen(
+              themeMode = themeMode,
+              statsMap = statsMap,
+              onTrainStat = { def, cur, origin ->
+                particleIdCounter += 1L
+                val sym = noteSymbols[(particleIdCounter % noteSymbols.size).toInt()]
+                particles.add(NoteParticle(id = particleIdCounter, symbol = sym, origin = origin))
+                viewModel.trainStat(def, cur)
+              }
+            )
+
+            MainTab.SYSTEM -> SystemSettingsScreen(
+              activeTheme = themeMode,
+              hasCustomAudio = hasCustomAudio,
+              userEmail = userEmail,
+              onSelectTheme = { viewModel.setTheme(it) },
+              onLoadAudioClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+              onPreviewAudioClick = { viewModel.previewContractAudio() },
+              onClearAudioClick = { viewModel.clearCustomAudio() },
+              onExportJsonClick = {
+                val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                exportJsonLauncher.launch("Persona_Backup_$stamp.json")
+              },
+              onImportJsonClick = {
+                importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+              },
+              onResetDataClick = { confirmResetVisible = true },
+              onSignOutClick = onSignOut
+            )
+          }
+        }
+
+        PersonaBottomNavBar(
+          selectedTab = selectedTab,
+          onSelectTab = { viewModel.selectTab(it) }
+        )
+      }
+
+      // Full-screen Companion Dossier
+      activeDetailLink?.let { link ->
+        CompanionDossierOverlay(
+          link = link,
+          onBack = { viewModel.closeDetail() },
+          onEdit = {
+            editingBond = link
+            bondDialogVisible = true
+          },
+          onSever = { confirmSeverBond = link },
+          onContractVow = { viewModel.playContractVow(link.arcana) },
+          onRankUp = { viewModel.triggerRankUp(link) }
+        )
+      }
+
+      // Velvet Room "I Am Thou, Thou Art I" Awakening Ceremony
+      contractArcana?.let { arcana ->
+        ContractAwakeningOverlay(
+          arcanaName = arcana,
+          onDismiss = { viewModel.dismissContractScene() }
+        )
+      }
+
+      // Rank-Up Splash Screen
+      rankUpCelebration?.let { celebration ->
+        RankUpCinematicOverlay(
+          celebration = celebration,
+          onContinue = { viewModel.dismissRankUpSplash() }
+        )
+      }
+
+      // P3R Diagonal Slash Time-Change Transition
+      TimeTransitionOverlay(period = timeSlashPeriod)
+
+      // Floating Stat-Up Musical Notes
+      MusicNoteParticlesLayer(
+        particles = particles,
+        accentColor = palette.accentMain,
+        onParticleExpired = { expiredId ->
+          particles.removeAll { it.id == expiredId }
+        }
+      )
+
+      // Toast Banner
+      PersonaToastBanner(
+        message = toastMessage,
+        modifier = Modifier.align(Alignment.TopCenter)
+      )
+
+      // Add / Edit Bond Dialog
+      if (bondDialogVisible) {
+        AddEditBondDialog(
+          existingLink = editingBond,
+          onDismiss = { bondDialogVisible = false },
+          onSubmit = { name, role, arcana, rank, desc ->
+            val currentEdit = editingBond
+            bondDialogVisible = false
+            if (currentEdit == null) {
+              viewModel.addBond(name, role, arcana, rank, desc)
+            } else {
+              viewModel.updateBond(currentEdit, name, role, arcana, rank, desc)
+            }
+          }
+        )
+      }
+
+      // Event Memory Prompt Dialog
+      eventMemoryTarget?.let { target ->
+        EventMemoryDialog(
+          celebration = target,
+          onSkip = { viewModel.skipEventMemory() },
+          onSubmit = { note -> viewModel.submitEventMemory(note) }
+        )
+      }
+
+      // Confirm Sever Bond
+      confirmSeverBond?.let { target ->
+        ConfirmActionDialog(
+          title = "SEVER BOND",
+          message = "Sever your Social Link with ${target.name} (${target.arcana})? This cannot be undone.",
+          confirmLabel = "SEVER",
+          isDestructive = true,
+          onDismiss = { confirmSeverBond = null },
+          onConfirm = {
+            confirmSeverBond = null
+            viewModel.severBond(target.id)
+          }
+        )
+      }
+
+      // Confirm Reset All Data
+      if (confirmResetVisible) {
+        ConfirmActionDialog(
+          title = "RESET ALL DATA",
+          message = "Reset all tracked Social Links and Social Stats?",
+          confirmLabel = "RESET",
+          isDestructive = true,
+          onDismiss = { confirmResetVisible = false },
+          onConfirm = {
+            confirmResetVisible = false
+            viewModel.resetAllData()
+          }
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun PersonaBottomNavBar(
+  selectedTab: MainTab,
+  onSelectTab: (MainTab) -> Unit
+) {
+  val palette = LocalPersonaPalette.current
+
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .background(palette.navBg)
+      .navigationBarsPadding()
+  ) {
+    HorizontalDivider(thickness = 2.dp, color = palette.borderColor)
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(62.dp),
+      horizontalArrangement = Arrangement.SpaceEvenly,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      MainTab.entries.forEach { tab ->
+        val isSelected = tab == selectedTab
+        val icon = when (tab) {
+          MainTab.STATUS -> Icons.Default.Home
+          MainTab.BONDS -> Icons.Default.Group
+          MainTab.STATS -> Icons.Default.Star
+          MainTab.SYSTEM -> Icons.Default.Settings
+        }
+        val tint = if (isSelected) palette.navActive else palette.navInactive
+        val bg = if (isSelected) Color.White.copy(alpha = 0.08f) else Color.Transparent
+
+        Column(
+          modifier = Modifier
+            .weight(1f)
+            .height(62.dp)
+            .background(bg)
+            .clickable(role = Role.Tab, onClick = { onSelectTab(tab) })
+            .minimumInteractiveComponentSize()
+            .testTag("nav_tab_${tab.name.lowercase()}"),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center
+        ) {
+          Icon(
+            imageVector = icon,
+            contentDescription = tab.label,
+            tint = tint,
+            modifier = Modifier.size(21.dp)
+          )
+          Text(
+            text = tab.label.uppercase(),
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontSize = 11.sp,
+              letterSpacing = 0.6.sp,
+              color = tint
+            )
+          )
+        }
+      }
+    }
+  }
+}

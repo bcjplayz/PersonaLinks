@@ -1,0 +1,6 @@
+{
+  "name": "S.Link",
+  "description": "Persona-inspired Social Link and Social Stats tracker with Arcana Tarot cards, contract awakening ceremony, slash-screen time HUD, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

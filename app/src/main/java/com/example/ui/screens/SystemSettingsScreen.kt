@@ -1,0 +1,237 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.PersonaThemeMode
+import com.example.ui.components.PersonaCtaButton
+import com.example.ui.components.PersonaSectionHeader
+import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.LocalPersonaPalette
+import com.example.ui.theme.P3Accent
+import com.example.ui.theme.P3OnAccent
+import com.example.ui.theme.P4Accent
+import com.example.ui.theme.P4Ink
+import com.example.ui.theme.P5Accent
+import com.example.ui.theme.SeverDangerRed
+
+@Composable
+fun SystemSettingsScreen(
+  activeTheme: PersonaThemeMode,
+  hasCustomAudio: Boolean,
+  userEmail: String?,
+  onSelectTheme: (PersonaThemeMode) -> Unit,
+  onLoadAudioClick: () -> Unit,
+  onPreviewAudioClick: () -> Unit,
+  onClearAudioClick: () -> Unit,
+  onExportJsonClick: () -> Unit,
+  onImportJsonClick: () -> Unit,
+  onResetDataClick: () -> Unit,
+  onSignOutClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val palette = LocalPersonaPalette.current
+
+  Box(
+    modifier = modifier.fillMaxSize(),
+    contentAlignment = Alignment.TopCenter
+  ) {
+    LazyColumn(
+      modifier = Modifier
+        .fillMaxSize()
+        .widthIn(max = 640.dp),
+      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+      item {
+        PersonaSectionHeader(
+          title = "System",
+          subtitle = "Configuration & Data"
+        )
+      }
+
+      // 1. Visual Theme Card
+      item {
+        SystemCardSection(title = "VISUAL THEME") {
+          PersonaCtaButton(
+            text = if (activeTheme == PersonaThemeMode.P3) "✓ Persona 3 Reload (Cyan Aquatic)" else "Persona 3 Reload (Cyan Aquatic)",
+            onClick = { onSelectTheme(PersonaThemeMode.P3) },
+            backgroundColor = P3Accent,
+            contentColor = P3OnAccent,
+            testTag = "theme_btn_p3"
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          PersonaCtaButton(
+            text = if (activeTheme == PersonaThemeMode.P4) "✓ Persona 4 Golden (Inaba Sun)" else "Persona 4 Golden (Inaba Sun)",
+            onClick = { onSelectTheme(PersonaThemeMode.P4) },
+            backgroundColor = P4Accent,
+            contentColor = P4Ink,
+            testTag = "theme_btn_p4"
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          PersonaCtaButton(
+            text = if (activeTheme == PersonaThemeMode.P5) "✓ Persona 5 Royal (Phantom Red)" else "Persona 5 Royal (Phantom Red)",
+            onClick = { onSelectTheme(PersonaThemeMode.P5) },
+            backgroundColor = P5Accent,
+            contentColor = Color.White,
+            testTag = "theme_btn_p5"
+          )
+        }
+      }
+
+      // 2. Contract Audio Card
+      item {
+        SystemCardSection(title = "AUDIO & VOICE FILE") {
+          Text(
+            text = if (hasCustomAudio) {
+              "Custom \"I am thou\" contract audio file is loaded and active for bond awakenings."
+            } else {
+              "Load your custom \"I am thou\" attendant voice clip, or use the built-in Velvet Room harmonic chime."
+            },
+            style = MaterialTheme.typography.bodySmall.copy(
+              color = palette.textMuted,
+              lineHeight = 18.sp
+            )
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+          PersonaCtaButton(
+            text = "LOAD CONTRACT AUDIO FILE",
+            onClick = onLoadAudioClick,
+            testTag = "btn_load_audio"
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            PersonaCtaButton(
+              text = "TEST SOUND",
+              onClick = onPreviewAudioClick,
+              backgroundColor = palette.cardBackground,
+              contentColor = palette.textMain,
+              testTag = "btn_preview_audio",
+              modifier = Modifier.weight(1f)
+            )
+            if (hasCustomAudio) {
+              PersonaCtaButton(
+                text = "USE SYNTH",
+                onClick = onClearAudioClick,
+                backgroundColor = palette.cardBackground,
+                contentColor = palette.textMain,
+                testTag = "btn_clear_audio",
+                modifier = Modifier.weight(1f)
+              )
+            }
+          }
+        }
+      }
+
+      // 3. Save State Backup Card
+      item {
+        SystemCardSection(title = "SAVE STATE BACKUP") {
+          Text(
+            text = "Cloud sync is active via Firestore. You can also export or restore your bonds and stats via JSON backup files.",
+            style = MaterialTheme.typography.bodySmall.copy(
+              color = palette.textMuted,
+              lineHeight = 18.sp
+            )
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+          PersonaCtaButton(
+            text = "EXPORT BACKUP (JSON)",
+            onClick = onExportJsonClick,
+            testTag = "btn_export_json"
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          PersonaCtaButton(
+            text = "IMPORT BACKUP (JSON)",
+            onClick = onImportJsonClick,
+            backgroundColor = palette.cardBackground,
+            contentColor = palette.textMain,
+            testTag = "btn_import_json"
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          PersonaCtaButton(
+            text = "RESET ALL DATA",
+            onClick = onResetDataClick,
+            backgroundColor = SeverDangerRed,
+            contentColor = Color.White,
+            testTag = "btn_reset_data"
+          )
+        }
+      }
+
+      // 4. Account Card
+      item {
+        SystemCardSection(title = "CLOUD ACCOUNT") {
+          Text(
+            text = "Signed in as ${userEmail ?: "Google User"}",
+            style = MaterialTheme.typography.bodyMedium.copy(
+              color = palette.textMain,
+              fontWeight = FontWeight.Bold
+            )
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+          PersonaCtaButton(
+            text = "SIGN OUT",
+            onClick = onSignOutClick,
+            backgroundColor = palette.cardBackground,
+            contentColor = palette.textMain,
+            testTag = "btn_sign_out"
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SystemCardSection(
+  title: String,
+  content: @Composable () -> Unit
+) {
+  val palette = LocalPersonaPalette.current
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(4.dp))
+      .background(palette.cardBackground)
+      .border(2.dp, palette.borderColor, RoundedCornerShape(4.dp))
+      .padding(14.dp)
+  ) {
+    Text(
+      text = title,
+      style = TextStyle(
+        fontFamily = AntonFontFamily,
+        fontSize = 18.sp,
+        letterSpacing = 0.6.sp,
+        color = palette.accentMain
+      )
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+    content()
+  }
+}

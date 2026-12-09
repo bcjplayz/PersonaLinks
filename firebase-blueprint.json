@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Stores the user's selected Persona visual theme and profile timestamps.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this settings document."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["p3", "p4", "p5"],
+          "description": "Active Persona UI theme: p3, p4, or p5."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "theme", "createdAt", "updatedAt"]
+    },
+    "SocialLink": {
+      "title": "SocialLink",
+      "description": "A tracked Persona Social Link / Confidant companion bond.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this Social Link."
+        },
+        "name": {
+          "type": "string",
+          "description": "Companion or person name (1-80 chars)."
+        },
+        "role": {
+          "type": "string",
+          "description": "Affiliation, club, or role (0-80 chars)."
+        },
+        "arcana": {
+          "type": "string",
+          "description": "Associated Tarot Arcana name."
+        },
+        "rank": {
+          "type": "integer",
+          "description": "Current bond rank from 1 to 10."
+        },
+        "description": {
+          "type": "string",
+          "description": "Companion profile bio and notes (0-500 chars)."
+        },
+        "latestEventNote": {
+          "type": "string",
+          "description": "Latest rank-up encounter memory note (0-500 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "name", "role", "arcana", "rank", "description", "latestEventNote", "createdAt", "updatedAt"]
+    },
+    "SocialStat": {
+      "title": "SocialStat",
+      "description": "A tracked Persona Social Stat / Aptitude for a specific theme mode.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this Social Stat."
+        },
+        "themeKey": {
+          "type": "string",
+          "enum": ["p3", "p4", "p5"],
+          "description": "Theme mode this stat belongs to."
+        },
+        "statName": {
+          "type": "string",
+          "description": "Stat name such as Courage, Charm, Knowledge."
+        },
+        "rank": {
+          "type": "integer",
+          "description": "Current stat rank (1 to 6)."
+        },
+        "points": {
+          "type": "integer",
+          "description": "Current training points toward next rank (0 to 5)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "themeKey", "statName", "rank", "points", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user settings document storing active Persona theme."
+    },
+    "/users/{userId}/social_links/{linkId}": {
+      "schema": { "$ref": "#/entities/SocialLink" },
+      "description": "Per-user subcollection of tracked Social Links / Confidants."
+    },
+    "/users/{userId}/social_stats/{statId}": {
+      "schema": { "$ref": "#/entities/SocialStat" },
+      "description": "Per-user subcollection of Social Stat progression across P3/P4/P5 modes."
+    }
+  }
+}

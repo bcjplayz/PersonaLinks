@@ -1,0 +1,154 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTheme(theme) {
+      return theme in ['p3', 'p4', 'p5'];
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.theme is string &&
+             isValidTheme(data.theme) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSocialLink(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 80 &&
+             data.role is string &&
+             data.role.size() <= 80 &&
+             data.arcana is string &&
+             data.arcana.size() >= 1 &&
+             data.arcana.size() <= 30 &&
+             data.rank is int &&
+             data.rank >= 1 &&
+             data.rank <= 10 &&
+             data.description is string &&
+             data.description.size() <= 500 &&
+             data.latestEventNote is string &&
+             data.latestEventNote.size() <= 500 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSocialStat(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.themeKey is string &&
+             isValidTheme(data.themeKey) &&
+             data.statName is string &&
+             data.statName.size() >= 1 &&
+             data.statName.size() <= 30 &&
+             data.rank is int &&
+             data.rank >= 1 &&
+             data.rank <= 6 &&
+             data.points is int &&
+             data.points >= 0 &&
+             data.points <= 5 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'theme', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'theme', 'createdAt', 'updatedAt']) &&
+                       isValidUserSettings(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserSettings(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /social_links/{linkId} {
+        allow get: if isOwner(userId) && isValidId(linkId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(linkId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'role', 'arcana', 'rank', 'description', 'latestEventNote', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'role', 'arcana', 'rank', 'description', 'latestEventNote', 'createdAt', 'updatedAt']) &&
+                         isValidSocialLink(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(linkId) &&
+                         isValidSocialLink(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'arcana', 'rank', 'description', 'latestEventNote', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'latestEventNote', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(linkId);
+      }
+
+      match /social_stats/{statId} {
+        allow get: if isOwner(userId) && isValidId(statId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(statId) &&
+                         incoming().keys().hasAll(['userId', 'themeKey', 'statName', 'rank', 'points', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'themeKey', 'statName', 'rank', 'points', 'createdAt', 'updatedAt']) &&
+                         isValidSocialStat(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(statId) &&
+                         isValidSocialStat(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().themeKey == existing().themeKey &&
+                         incoming().statName == existing().statName &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'points', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(statId);
+      }
+    }
+  }
+}
