@@ -12,7 +12,6 @@ import com.example.model.MainTab
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStat
-import com.example.model.SocialStatsCatalog
 import com.example.model.StatDefinition
 import com.example.model.UiState
 import com.google.firebase.Timestamp
@@ -156,19 +155,6 @@ class PersonaViewModel(
     initialValue = emptyMap()
   )
 
-  init {
-    viewModelScope.launch {
-      combine(themeMode, activeThemeStats) { mode, statsMap ->
-        val defs = SocialStatsCatalog.definitionsFor(mode)
-        defs.isNotEmpty() && defs.all { def ->
-          (statsMap[def.name]?.rankInt ?: 1) >= def.maxRank
-        }
-      }.collect { allMax ->
-        soundEngine.setAmbientAllMax(allMax)
-      }
-    }
-  }
-
   val filteredLinks: StateFlow<List<SocialLink>> = combine(
     socialLinksState,
     _searchQuery,
@@ -244,13 +230,11 @@ class PersonaViewModel(
 
   fun openDetail(linkId: String) {
     soundEngine.playMenuOpen()
-    soundEngine.setDossierOpen(true)
     _activeDetailId.value = linkId
   }
 
   fun closeDetail() {
     soundEngine.playMenuClose()
-    soundEngine.setDossierOpen(false)
     _activeDetailId.value = null
   }
 
@@ -338,7 +322,6 @@ class PersonaViewModel(
         .onSuccess {
           if (_activeDetailId.value == linkId) {
             _activeDetailId.value = null
-            soundEngine.setDossierOpen(false)
           }
           showToast("BOND SEVERED")
         }
@@ -379,27 +362,25 @@ class PersonaViewModel(
   }
 
   fun dismissRankUpSplash() {
-    val celebration = _rankUpCelebration.value
+    val celebration = _rankUpCelebration.value ?: return
     _rankUpCelebration.value = null
-    val enteringMax = (celebration?.newRank ?: 0) >= 10
+    val enteringMax = celebration.newRank >= 10
     soundEngine.stopRankUp(enteringMaxCeremony = enteringMax)
     soundEngine.playUiPress()
-    if (celebration != null) {
-      if (enteringMax) {
-        // Rank 10 Maxed Awakening hits only after hitting rank 10!
-        soundEngine.playContractAwakening(
-          arcana = celebration.arcana,
-          isMaxRank = true
-        )
-        _contractCeremony.value = ContractCeremonyState(
-          arcana = celebration.arcana,
-          mode = ContractCeremonyMode.MAX_RANK_10,
-          pendingMemoryAfter = if (celebration.isInitialCreation) null else celebration
-        )
-      } else if (!celebration.isInitialCreation) {
-        soundEngine.playMenuOpen()
-        _eventMemoryTarget.value = celebration
-      }
+    if (enteringMax) {
+      // Rank 10 Maxed Awakening hits only after hitting rank 10!
+      soundEngine.playContractAwakening(
+        arcana = celebration.arcana,
+        isMaxRank = true
+      )
+      _contractCeremony.value = ContractCeremonyState(
+        arcana = celebration.arcana,
+        mode = ContractCeremonyMode.MAX_RANK_10,
+        pendingMemoryAfter = if (celebration.isInitialCreation) null else celebration
+      )
+    } else if (!celebration.isInitialCreation) {
+      soundEngine.playMenuOpen()
+      _eventMemoryTarget.value = celebration
     }
   }
 
@@ -475,15 +456,15 @@ class PersonaViewModel(
   }
 
   fun dismissContractScene() {
-    val current = _contractCeremony.value
+    val current = _contractCeremony.value ?: return
     _contractCeremony.value = null
     soundEngine.stopContractAudio()
     soundEngine.playUiPress()
 
-    if (current?.followUpRankUp != null) {
+    if (current.followUpRankUp != null) {
       soundEngine.startRankUp(current.followUpRankUp.newRank)
       _rankUpCelebration.value = current.followUpRankUp
-    } else if (current?.pendingMemoryAfter != null) {
+    } else if (current.pendingMemoryAfter != null) {
       soundEngine.playMenuOpen()
       _eventMemoryTarget.value = current.pendingMemoryAfter
     }
@@ -553,8 +534,7 @@ class PersonaViewModel(
   }
 
   fun previewContractAudio() {
-    soundEngine.playUiPress()
-    soundEngine.playContractAwakening(arcana = "Fool", isMaxRank = false)
+    playContractVow(arcana = "Fool", isMaxRank = false)
   }
 
   fun buildBackupJson(): String {
@@ -575,6 +555,10 @@ class PersonaViewModel(
   }
 
   fun resetAllData() {
+    _rankUpCelebration.value = null
+    _contractCeremony.value = null
+    _eventMemoryTarget.value = null
+    soundEngine.stopContractAudio()
     viewModelScope.launch {
       repository.resetAllUserData(currentUserId)
         .onSuccess {

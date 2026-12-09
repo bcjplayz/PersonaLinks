@@ -123,7 +123,7 @@ fun SystemSettingsScreen(
           Spacer(modifier = Modifier.height(6.dp))
           AudioToggleRow(
             title = "Background Music (BGM)",
-            subtitle = "Ambient loop + Velvet Room ceremony score",
+            subtitle = "Rank-Up & Velvet Room ceremony score",
             checked = bgmEnabled,
             onCheckedChange = onToggleBgm
           )

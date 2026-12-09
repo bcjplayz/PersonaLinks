@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -32,11 +33,8 @@ enum class SfxId(val assetPath: String, val volume: Float = 0.85f) {
 }
 
 enum class BgmMode(val assetPath: String, val defaultVolume: Float) {
-  AMBIENT_NORMAL("sfx/bgm.mp3", 0.42f),
-  AMBIENT_DOSSIER("sfx/bgm.mp3", 0.52f),
-  AMBIENT_MAX("sfx/maxbgm.mp3", 0.44f),
-  RANK_UP_NORMAL("sfx/bgm.mp3", 0.62f),
-  RANK_UP_MAX("sfx/maxbgm.mp3", 0.65f),
+  RANK_UP_NORMAL("sfx/bgm.mp3", 0.60f),
+  RANK_UP_MAX("sfx/maxbgm.mp3", 0.64f),
   CEREMONY_NEW("sfx/bgm.mp3", 0.36f),
   CEREMONY_MAX("sfx/maxbgm.mp3", 0.38f)
 }
@@ -60,8 +58,6 @@ class PersonaSoundEngine(context: Context) {
 
   @Volatile private var bgmPlayer: MediaPlayer? = null
   @Volatile private var currentBgmMode: BgmMode? = null
-  @Volatile private var ambientAllMax: Boolean = false
-  @Volatile private var isDossierOpen: Boolean = false
   @Volatile private var isRankUpActive: Boolean = false
   @Volatile private var isCeremonyActive: Boolean = false
   @Volatile private var isAppInForeground: Boolean = true
@@ -77,6 +73,7 @@ class PersonaSoundEngine(context: Context) {
   private var rankUpJob: Job? = null
   private var statUpJob: Job? = null
   private var voiceJob: Job? = null
+  private var bgmJob: Job? = null
 
   init {
     val sfxAttrs = AudioAttributes.Builder()
@@ -98,7 +95,6 @@ class PersonaSoundEngine(context: Context) {
 
     preloadAllSfx()
     preloadDefaultVoice()
-    syncBgmState()
   }
 
   private fun preloadAllSfx() {
@@ -153,7 +149,9 @@ class PersonaSoundEngine(context: Context) {
   fun setBgmEnabled(enabled: Boolean) {
     bgmEnabled = enabled
     prefs.edit().putBoolean(KEY_BGM_ENABLED, enabled).apply()
-    syncBgmState()
+    if (!enabled) {
+      stopBgmImmediately()
+    }
   }
 
   fun setRomanceRouteEnabled(enabled: Boolean) {
@@ -161,31 +159,22 @@ class PersonaSoundEngine(context: Context) {
     prefs.edit().putBoolean(KEY_ROMANCE_ROUTE, enabled).apply()
   }
 
-  fun setDossierOpen(open: Boolean) {
-    if (isDossierOpen != open) {
-      isDossierOpen = open
-      if (!isCeremonyActive && !isRankUpActive) {
-        syncBgmState()
-      }
-    }
-  }
-
-  fun setAmbientAllMax(allMax: Boolean) {
-    if (ambientAllMax != allMax) {
-      ambientAllMax = allMax
-      if (!isCeremonyActive && !isRankUpActive) {
-        syncBgmState()
-      }
-    }
-  }
-
   fun setAppForeground(foreground: Boolean) {
     isAppInForeground = foreground
     if (!foreground) {
       pauseBgmLocked()
       pauseVoiceLocked()
+    } else if (isCeremonyActive || isRankUpActive) {
+      synchronized(bgmLock) {
+        try {
+          if (bgmEnabled) {
+            bgmPlayer?.let { if (!it.isPlaying) it.start() }
+          }
+        } catch (_: Exception) {
+        }
+      }
     } else {
-      syncBgmState()
+      stopBgmImmediately()
     }
   }
 
@@ -282,7 +271,7 @@ class PersonaSoundEngine(context: Context) {
     rankUpJob?.cancel()
     isRankUpActive = false
     if (!enteringMaxCeremony) {
-      syncBgmState()
+      stopBgmImmediately()
     }
   }
 
@@ -340,6 +329,13 @@ class PersonaSoundEngine(context: Context) {
           restoreCeremonyBgmVolume()
         }
         synchronized(voiceLock) {
+          if (!isActive || !isCeremonyActive) {
+            try {
+              mp.release()
+            } catch (_: Exception) {
+            }
+            return@launch
+          }
           voicePlayer = mp
           currentVoiceAsset = targetKey
           voicePrepared = true
@@ -354,6 +350,7 @@ class PersonaSoundEngine(context: Context) {
   fun stopContractAudio() {
     voiceJob?.cancel()
     isCeremonyActive = false
+    isRankUpActive = false
     synchronized(voiceLock) {
       val player = voicePlayer
       if (player != null) {
@@ -364,7 +361,14 @@ class PersonaSoundEngine(context: Context) {
         }
       }
     }
-    syncBgmState()
+    stopBgmImmediately()
+  }
+
+  private fun stopBgmImmediately() {
+    bgmJob?.cancel()
+    synchronized(bgmLock) {
+      releaseBgmLocked()
+    }
   }
 
   internal fun resolveVoiceAsset(
@@ -424,24 +428,14 @@ class PersonaSoundEngine(context: Context) {
     }
   }
 
-  fun syncBgmState() {
-    if (!isAppInForeground || !bgmEnabled) {
-      pauseBgmLocked()
-      return
-    }
-    if (isCeremonyActive || isRankUpActive) return
-    val target = when {
-      ambientAllMax -> BgmMode.AMBIENT_MAX
-      isDossierOpen -> BgmMode.AMBIENT_DOSSIER
-      else -> BgmMode.AMBIENT_NORMAL
-    }
-    switchBgmTo(target, volume = target.defaultVolume)
-  }
-
   private fun switchBgmTo(mode: BgmMode, volume: Float) {
-    scope.launch {
+    bgmJob?.cancel()
+    bgmJob = scope.launch {
       synchronized(bgmLock) {
-        if (!isAppInForeground || !bgmEnabled) return@launch
+        if (!isActive || !isAppInForeground || !bgmEnabled || (!isRankUpActive && !isCeremonyActive)) {
+          releaseBgmLocked()
+          return@launch
+        }
         val existing = bgmPlayer
         if (existing != null && currentBgmMode?.assetPath == mode.assetPath) {
           try {
@@ -472,8 +466,13 @@ class PersonaSoundEngine(context: Context) {
             setVolume(volume, volume)
             start()
           }
-          bgmPlayer = mp
-          currentBgmMode = mode
+          if (!isActive || (!isRankUpActive && !isCeremonyActive)) {
+            mp.stop()
+            mp.release()
+          } else {
+            bgmPlayer = mp
+            currentBgmMode = mode
+          }
         } catch (e: Exception) {
           Log.w(TAG, "Failed starting BGM ${mode.assetPath}: ${e.message}")
         }
@@ -549,6 +548,9 @@ class PersonaSoundEngine(context: Context) {
     rankUpJob?.cancel()
     statUpJob?.cancel()
     voiceJob?.cancel()
+    bgmJob?.cancel()
+    isRankUpActive = false
+    isCeremonyActive = false
     synchronized(voiceLock) { releaseVoiceLocked() }
     synchronized(bgmLock) { releaseBgmLocked() }
     soundPool.release()

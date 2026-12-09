@@ -18,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -471,6 +472,11 @@ fun ContractAwakeningOverlay(
           }
         )
       )
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onDismiss
+      )
       .systemBarsPadding()
   ) {
     val isLandscape = maxWidth > maxHeight
@@ -727,6 +733,11 @@ fun RankUpCinematicOverlay(
         Brush.verticalGradient(
           colors = listOf(Color(0xFF061634), Color(0xFF071B3E), Color(0xFF030B1B))
         )
+      )
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onContinue
       )
       .systemBarsPadding()
   ) {
