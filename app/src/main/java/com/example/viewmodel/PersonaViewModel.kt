@@ -12,7 +12,6 @@ import com.example.model.MainTab
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStat
-import com.example.model.SocialStatsCatalog
 import com.example.model.StatDefinition
 import com.example.model.UiState
 import com.google.firebase.Timestamp
@@ -29,12 +28,25 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class ContractCeremonyMode {
+  NEW_BOND,
+  MAX_RANK_10
+}
+
 data class RankUpCelebration(
   val linkId: String,
   val newRank: Int,
   val arcana: String,
   val role: String,
-  val name: String
+  val name: String,
+  val isInitialCreation: Boolean = false
+)
+
+data class ContractCeremonyState(
+  val arcana: String,
+  val mode: ContractCeremonyMode,
+  val followUpRankUp: RankUpCelebration? = null,
+  val pendingMemoryAfter: RankUpCelebration? = null
 )
 
 class PersonaViewModel(
@@ -55,8 +67,8 @@ class PersonaViewModel(
   private val _activeDetailId = MutableStateFlow<String?>(null)
   val activeDetailId: StateFlow<String?> = _activeDetailId.asStateFlow()
 
-  private val _contractArcana = MutableStateFlow<String?>(null)
-  val contractArcana: StateFlow<String?> = _contractArcana.asStateFlow()
+  private val _contractCeremony = MutableStateFlow<ContractCeremonyState?>(null)
+  val contractCeremony: StateFlow<ContractCeremonyState?> = _contractCeremony.asStateFlow()
 
   private val _rankUpCelebration = MutableStateFlow<RankUpCelebration?>(null)
   val rankUpCelebration: StateFlow<RankUpCelebration?> = _rankUpCelebration.asStateFlow()
@@ -220,10 +232,25 @@ class PersonaViewModel(
     rank: Int,
     description: String
   ) {
+    val cleanRank = rank.coerceIn(1, 10)
+    val cleanRole = role.trim().ifBlank { "Companion" }
+    val cleanName = name.trim()
     viewModelScope.launch {
-      repository.addSocialLink(currentUserId, name, role, arcana, rank, description)
-        .onSuccess {
-          playContractVow(arcana)
+      repository.addSocialLink(currentUserId, cleanName, cleanRole, arcana, cleanRank, description)
+        .onSuccess { newId ->
+          soundEngine.playContractAwakening()
+          _contractCeremony.value = ContractCeremonyState(
+            arcana = arcana,
+            mode = ContractCeremonyMode.NEW_BOND,
+            followUpRankUp = RankUpCelebration(
+              linkId = newId,
+              newRank = cleanRank,
+              arcana = arcana,
+              role = cleanRole,
+              name = cleanName,
+              isInitialCreation = true
+            )
+          )
         }
         .onFailure {
           showToast(it.localizedMessage ?: "Failed to create Social Link")
@@ -246,7 +273,7 @@ class PersonaViewModel(
         name = name,
         role = role,
         arcana = arcana,
-        rank = rank,
+        rank = rank.coerceIn(1, 10),
         description = description,
         latestEventNote = link.latestEventNote
       ).onSuccess {
@@ -271,8 +298,11 @@ class PersonaViewModel(
   }
 
   fun triggerRankUp(link: SocialLink) {
-    if (link.rankInt >= 10) return
-    val nextRank = link.rankInt + 1
+    if (link.rankInt >= 10) {
+      showToast("MAX RANK REACHED")
+      return
+    }
+    val nextRank = (link.rankInt + 1).coerceAtMost(10)
     viewModelScope.launch {
       repository.rankUpSocialLink(
         userId = currentUserId,
@@ -286,7 +316,8 @@ class PersonaViewModel(
           newRank = nextRank,
           arcana = link.arcana,
           role = link.role.ifBlank { link.name },
-          name = link.name
+          name = link.name,
+          isInitialCreation = false
         )
       }.onFailure {
         showToast(it.localizedMessage ?: "Failed to rank up bond")
@@ -298,7 +329,17 @@ class PersonaViewModel(
     val celebration = _rankUpCelebration.value
     _rankUpCelebration.value = null
     if (celebration != null) {
-      _eventMemoryTarget.value = celebration
+      if (celebration.newRank >= 10) {
+        // Rank 10 Maxed Awakening hits only after hitting rank 10!
+        soundEngine.playContractAwakening()
+        _contractCeremony.value = ContractCeremonyState(
+          arcana = celebration.arcana,
+          mode = ContractCeremonyMode.MAX_RANK_10,
+          pendingMemoryAfter = if (celebration.isInitialCreation) null else celebration
+        )
+      } else if (!celebration.isInitialCreation) {
+        _eventMemoryTarget.value = celebration
+      }
     }
   }
 
@@ -359,14 +400,25 @@ class PersonaViewModel(
     }
   }
 
-  fun playContractVow(arcana: String) {
-    _contractArcana.value = arcana
+  fun playContractVow(arcana: String, isMaxRank: Boolean = false) {
     soundEngine.playContractAwakening()
+    _contractCeremony.value = ContractCeremonyState(
+      arcana = arcana,
+      mode = if (isMaxRank) ContractCeremonyMode.MAX_RANK_10 else ContractCeremonyMode.NEW_BOND
+    )
   }
 
   fun dismissContractScene() {
-    _contractArcana.value = null
+    val current = _contractCeremony.value
+    _contractCeremony.value = null
     soundEngine.stopContractAudio()
+
+    if (current?.followUpRankUp != null) {
+      soundEngine.playRankUpFanfare()
+      _rankUpCelebration.value = current.followUpRankUp
+    } else if (current?.pendingMemoryAfter != null) {
+      _eventMemoryTarget.value = current.pendingMemoryAfter
+    }
   }
 
   fun triggerTimeTransition() {
@@ -398,7 +450,7 @@ class PersonaViewModel(
   fun clearCustomAudio() {
     soundEngine.clearCustomContractAudio()
     _hasCustomAudio.value = false
-    showToast("REVERTED TO SYNTH CHORD")
+    showToast("REVERTED TO BUNDLED VOICE")
   }
 
   fun previewContractAudio() {

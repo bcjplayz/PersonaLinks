@@ -20,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -70,15 +71,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -89,17 +97,19 @@ import com.example.model.LunarClockHelper
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.InstrumentSerifFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P3OnAccent
 import com.example.ui.theme.PlayfairFontFamily
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SeverDangerRed
+import com.example.viewmodel.ContractCeremonyMode
+import com.example.viewmodel.ContractCeremonyState
 import com.example.viewmodel.RankUpCelebration
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -204,11 +214,11 @@ fun CompanionDossierOverlay(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-              text = "${link.rankInt}",
+              text = if (isMax) "MAX" else "${link.rankInt}",
               style = TextStyle(
                 fontFamily = AntonFontFamily,
                 fontStyle = FontStyle.Italic,
-                fontSize = 48.sp,
+                fontSize = if (isMax) 36.sp else 48.sp,
                 color = if (palette.mode == PersonaThemeMode.P4) Color(0xFFD97706) else palette.accentMain
               )
             )
@@ -340,7 +350,7 @@ fun CompanionDossierOverlay(
         }
 
         DossierSmallButton(
-          text = "CONTRACT VOW",
+          text = if (isMax) "MAX BOND VOW" else "CONTRACT VOW",
           onClick = onContractVow,
           backgroundColor = Color(0xFF00223D),
           textColor = P3Accent,
@@ -353,9 +363,9 @@ fun CompanionDossierOverlay(
           modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .alpha(if (isMax) 0.55f else 1f)
+            .alpha(if (isMax) 0.45f else 1f)
             .clip(RoundedCornerShape(4.dp))
-            .background(palette.accentMain)
+            .background(if (isMax) Color(0xFF1A2B3C) else palette.accentMain)
             .border(2.dp, palette.borderColor, RoundedCornerShape(4.dp))
             .clickable(enabled = !isMax, role = Role.Button, onClick = onRankUp)
             .minimumInteractiveComponentSize()
@@ -364,12 +374,12 @@ fun CompanionDossierOverlay(
           contentAlignment = Alignment.Center
         ) {
           Text(
-            text = if (isMax) "MAX RANK REACHED" else "+ RANK UP",
+            text = if (isMax) "MAX RANK REACHED (10 / 10)" else "+ RANK UP",
             style = TextStyle(
               fontFamily = AntonFontFamily,
               fontSize = 20.sp,
               letterSpacing = 0.8.sp,
-              color = palette.onAccent
+              color = if (isMax) Color(0xFF8FA8BE) else palette.onAccent
             )
           )
         }
@@ -416,175 +426,274 @@ private fun DossierSmallButton(
 
 @Composable
 fun ContractAwakeningOverlay(
-  arcanaName: String,
+  ceremony: ContractCeremonyState,
   onDismiss: () -> Unit
 ) {
   BackHandler(onBack = onDismiss)
+  val arcanaName = ceremony.arcana
+  val isMaxRank = ceremony.mode == ContractCeremonyMode.MAX_RANK_10
 
   val infinite = rememberInfiniteTransition(label = "velvet_awakening")
-  val sway by infinite.animateFloat(
-    initialValue = -8f,
-    targetValue = 8f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(2600, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "card_sway"
-  )
-  val glowPulse by infinite.animateFloat(
-    initialValue = 0.96f,
-    targetValue = 1.04f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(2200, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "card_pulse"
-  )
   val mistPhase by infinite.animateFloat(
     initialValue = 0f,
     targetValue = 1f,
     animationSpec = infiniteRepeatable(
-      animation = tween(5000, easing = LinearEasing),
+      animation = tween(6500, easing = LinearEasing),
       repeatMode = RepeatMode.Restart
     ),
     label = "mist_phase"
   )
 
-  var visibleLines by remember(arcanaName) { mutableIntStateOf(0) }
-  LaunchedEffect(arcanaName) {
+  var visibleLines by remember(ceremony) { mutableIntStateOf(0) }
+  LaunchedEffect(ceremony) {
     visibleLines = 0
-    delay(250)
+    delay(160)
     visibleLines = 1
-    delay(850)
+    delay(750)
     visibleLines = 2
-    delay(950)
+    delay(850)
     visibleLines = 3
+    if (isMaxRank) {
+      delay(850)
+      visibleLines = 4
+    }
   }
 
-  Box(
+  BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
       .background(
-        Brush.radialGradient(
-          colors = listOf(Color(0xFF004B78), Color(0xFF001F3B), Color(0xFF000C17))
+        Brush.verticalGradient(
+          colors = if (isMaxRank) {
+            listOf(Color(0xFF041028), Color(0xFF08214D), Color(0xFF0A2E6C))
+          } else {
+            listOf(Color(0xFF061635), Color(0xFF0A2960), Color(0xFF0D3A88))
+          }
         )
       )
-      .systemBarsPadding(),
-    contentAlignment = Alignment.Center
+      .systemBarsPadding()
   ) {
-    // Velvet Room blue particle embers
+    val isLandscape = maxWidth > maxHeight
+    val scale = if (isLandscape) {
+      (maxWidth / 720.dp).coerceIn(0.88f, 1.32f)
+    } else {
+      (maxWidth / 390.dp).coerceIn(0.84f, 1.22f)
+    }
+    val smSize = (15f * scale).sp
+    val mdSize = (26f * scale).sp
+    val lgSize = (33f * scale).sp
+
+    // Velvet Room atmospheric rings (Image 1) + subtle ambient blue glow & embers
     Canvas(modifier = Modifier.fillMaxSize()) {
-      val count = 24
+      drawRect(
+        brush = Brush.radialGradient(
+          colors = listOf(Color(0xFF1958BD).copy(alpha = 0.24f), Color.Transparent),
+          center = Offset(size.width * 0.55f, size.height * 0.52f),
+          radius = size.maxDimension * 0.65f
+        )
+      )
+
+      if (!isMaxRank) {
+        val ringCenter = Offset(size.width * 0.80f, size.height * 0.72f)
+        drawCircle(
+          color = Color(0xFF288CFF).copy(alpha = 0.34f),
+          radius = size.minDimension * 0.42f,
+          center = ringCenter,
+          style = Stroke(width = 2.dp.toPx())
+        )
+        drawCircle(
+          color = Color(0xFF3CA8FF).copy(alpha = 0.24f),
+          radius = size.minDimension * 0.29f,
+          center = ringCenter,
+          style = Stroke(width = 1.5.dp.toPx())
+        )
+      }
+
+      val count = 16
       for (i in 0 until count) {
         val progress = (mistPhase + i / count.toFloat()) % 1f
-        val xRatio = ((i * 37) % 100) / 100f
-        val x = size.width * xRatio + sin(progress * 2 * PI + i).toFloat() * 18f
+        val xRatio = ((i * 47) % 100) / 100f
+        val x = size.width * xRatio + sin(progress * 2 * PI + i).toFloat() * 12f
         val y = size.height * (1f - progress)
-        val alpha = (1f - kotlin.math.abs(progress - 0.5f) * 2f).coerceIn(0f, 0.55f)
+        val alpha = (1f - kotlin.math.abs(progress - 0.5f) * 2f).coerceIn(0f, 0.28f)
         drawCircle(
           color = P3Accent.copy(alpha = alpha),
-          radius = (3 + (i % 5)).toFloat(),
+          radius = (1.5f + (i % 3)).dp.toPx(),
           center = Offset(x, y)
         )
       }
     }
 
-    Column(
+    // Staggered full-screen Velvet Room poetry (matching Image 1 & Image 3)
+    Box(
       modifier = Modifier
-        .fillMaxWidth()
-        .widthIn(max = 440.dp)
-        .padding(22.dp),
-      horizontalAlignment = Alignment.CenterHorizontally
+        .fillMaxSize()
+        .padding(
+          horizontal = if (isLandscape) 40.dp else 18.dp,
+          vertical = if (isLandscape) 20.dp else 24.dp
+        )
     ) {
-      ArcanaCardCanvas(
-        arcanaName = arcanaName,
-        borderWidth = 2.dp,
-        cornerRadius = 6.dp,
-        modifier = Modifier
-          .size(width = 144.dp, height = 226.dp)
-          .graphicsLayer {
-            rotationY = sway
-            scaleX = glowPulse
-            scaleY = glowPulse
-          }
-      )
-
-      Spacer(modifier = Modifier.height(22.dp))
-
       Column(
         modifier = Modifier
+          .align(Alignment.Center)
           .fillMaxWidth()
-          .clip(RoundedCornerShape(4.dp))
-          .background(Color(0xD9001428))
-          .border(2.dp, P3Accent, RoundedCornerShape(4.dp))
-          .padding(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+          .widthIn(max = 680.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 18.dp)
       ) {
-        AnimatedVisibility(visible = visibleLines >= 1, enter = fadeIn(tween(600))) {
+        AnimatedVisibility(visible = visibleLines >= 1, enter = fadeIn(tween(550))) {
           Text(
-            text = "I am thou... Thou art I...",
-            style = TextStyle(
-              fontFamily = PlayfairFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = 18.sp,
-              color = Color.White
+            text = buildP3PoetryLine(
+              PoetrySegment("I", lgSize),
+              PoetrySegment(" am thou ...   ", smSize),
+              PoetrySegment("Thou", mdSize),
+              PoetrySegment(" art ", smSize),
+              PoetrySegment("I", mdSize),
+              PoetrySegment("...", smSize)
             ),
-            textAlign = TextAlign.Center
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(start = if (isLandscape) 42.dp else 4.dp)
           )
         }
 
-        AnimatedVisibility(visible = visibleLines >= 2, enter = fadeIn(tween(600))) {
-          Text(
-            text = "Thou hast established a new bond...",
-            style = TextStyle(
-              fontFamily = PlayfairFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = 18.sp,
-              color = Color.White
-            ),
-            textAlign = TextAlign.Center
-          )
-        }
+        if (!isMaxRank) {
+          // Image 1: New Social Link Established
+          AnimatedVisibility(visible = visibleLines >= 2, enter = fadeIn(tween(600))) {
+            Text(
+              text = buildP3PoetryLine(
+                PoetrySegment("Thou", mdSize),
+                PoetrySegment(" hast established a ", smSize),
+                PoetrySegment("new bond", mdSize),
+                PoetrySegment("...", smSize)
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = if (isLandscape) 170.dp else 36.dp)
+            )
+          }
 
-        AnimatedVisibility(visible = visibleLines >= 3, enter = fadeIn(tween(700))) {
-          Text(
-            text = "Thou shalt have our blessing when thou choosest to create a Persona of the $arcanaName Arcana...",
-            style = TextStyle(
-              fontFamily = PlayfairFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = 17.sp,
-              color = P3Accent,
-              lineHeight = 24.sp
-            ),
-            textAlign = TextAlign.Center
-          )
+          AnimatedVisibility(visible = visibleLines >= 3, enter = fadeIn(tween(650))) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 18.dp)) {
+              Text(
+                text = buildP3PoetryLine(
+                  PoetrySegment("Thou", mdSize),
+                  PoetrySegment(" shalt have our ", smSize),
+                  PoetrySegment("blessing", mdSize),
+                  PoetrySegment(" when ", smSize),
+                  PoetrySegment("thou", mdSize),
+                  PoetrySegment(" choosest", smSize)
+                ),
+                modifier = Modifier.fillMaxWidth()
+              )
+              Text(
+                text = buildP3PoetryLine(
+                  PoetrySegment("to create a ", smSize),
+                  PoetrySegment("Persona", mdSize),
+                  PoetrySegment(" of the ", smSize),
+                  PoetrySegment(arcanaName, lgSize),
+                  PoetrySegment(" Arcana...", smSize)
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(start = if (isLandscape) 156.dp else 32.dp)
+              )
+            }
+          }
+        } else {
+          // Image 3: Rank 10 Maxed Awakening
+          AnimatedVisibility(visible = visibleLines >= 2, enter = fadeIn(tween(600))) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 14.dp)) {
+              Text(
+                text = buildP3PoetryLine(
+                  PoetrySegment("The ", smSize),
+                  PoetrySegment("bond", mdSize),
+                  PoetrySegment(" thou hast ", smSize),
+                  PoetrySegment("nurtured", mdSize),
+                  PoetrySegment(" hath ", smSize),
+                  PoetrySegment("finally", mdSize),
+                  PoetrySegment(" matured.", smSize)
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(start = if (isLandscape) 118.dp else 24.dp)
+              )
+              Text(
+                text = buildP3PoetryLine(
+                  PoetrySegment("The innermost ", smSize),
+                  PoetrySegment("power", mdSize),
+                  PoetrySegment(" of the ", smSize),
+                  PoetrySegment(arcanaName, lgSize),
+                  PoetrySegment(" Arcana hath been set free.", smSize)
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(start = if (isLandscape) 104.dp else 20.dp)
+              )
+            }
+          }
+
+          AnimatedVisibility(visible = visibleLines >= 3, enter = fadeIn(tween(650))) {
+            Text(
+              text = buildP3PoetryLine(
+                PoetrySegment("We", mdSize),
+                PoetrySegment(" now bestow upon thee...", smSize)
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = if (isLandscape) 12.dp else 14.dp)
+            )
+          }
+
+          AnimatedVisibility(visible = visibleLines >= 4, enter = fadeIn(tween(650))) {
+            Text(
+              text = buildP3PoetryLine(
+                PoetrySegment("The ", smSize),
+                PoetrySegment("ultimate form", mdSize),
+                PoetrySegment(" of the ", smSize),
+                PoetrySegment(arcanaName, lgSize),
+                PoetrySegment(" within thy self...", smSize)
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = if (isLandscape) 94.dp else 20.dp)
+            )
+          }
         }
       }
 
-      Spacer(modifier = Modifier.height(22.dp))
+      P3OkButton(
+        onClick = onDismiss,
+        testTag = "btn_contract_continue",
+        modifier = Modifier.align(Alignment.BottomEnd)
+      )
+    }
+  }
+}
 
-      Box(
-        modifier = Modifier
-          .heightIn(min = 50.dp)
-          .clip(RoundedCornerShape(4.dp))
-          .background(P3Accent)
-          .border(2.dp, Color.White, RoundedCornerShape(4.dp))
-          .clickable(role = Role.Button, onClick = onDismiss)
-          .minimumInteractiveComponentSize()
-          .padding(horizontal = 36.dp, vertical = 12.dp)
-          .testTag("btn_contract_continue"),
-        contentAlignment = Alignment.Center
-      ) {
-        Text(
-          text = "I UNDERSTAND",
-          style = TextStyle(
-            fontFamily = AntonFontFamily,
-            fontSize = 18.sp,
-            letterSpacing = 1.sp,
-            color = P3OnAccent
-          )
+private data class PoetrySegment(
+  val text: String,
+  val size: TextUnit
+)
+
+private fun buildP3PoetryLine(vararg parts: PoetrySegment): AnnotatedString {
+  val glowShadow = Shadow(
+    color = Color(0xCC021028),
+    offset = Offset(2f, 3f),
+    blurRadius = 10f
+  )
+  return buildAnnotatedString {
+    parts.forEach { segment ->
+      withStyle(
+        SpanStyle(
+          fontFamily = InstrumentSerifFontFamily,
+          fontWeight = FontWeight.Normal,
+          fontSize = segment.size,
+          letterSpacing = (-0.25).sp,
+          color = Color.White,
+          shadow = glowShadow
         )
+      ) {
+        append(segment.text)
       }
     }
   }
@@ -596,153 +705,433 @@ fun RankUpCinematicOverlay(
   onContinue: () -> Unit
 ) {
   BackHandler(onBack = onContinue)
-  val palette = LocalPersonaPalette.current
 
-  Box(
+  BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
-      .background(palette.rankUpBrush)
-      .systemBarsPadding(),
-    contentAlignment = Alignment.Center
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(Color(0xFF061634), Color(0xFF071B3E), Color(0xFF030B1B))
+        )
+      )
+      .systemBarsPadding()
   ) {
-    Column(
-      modifier = Modifier
-        .fillMaxWidth()
-        .widthIn(max = 400.dp)
-        .padding(18.dp),
-      horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-      // Card + 10-Star Semicircle Arc
-      Box(
-        modifier = Modifier
-          .size(width = 270.dp, height = 290.dp),
-        contentAlignment = Alignment.BottomCenter
-      ) {
-        // Semicircle Star Halo
-        val radiusX = 120f
-        val radiusY = 108f
-        val startAngle = PI * 1.05
-        val endAngle = -PI * 0.05
-        for (i in 0 until 10) {
-          val t = i / 9.0
-          val angle = startAngle + t * (endAngle - startAngle)
-          val xDp = (radiusX * cos(angle)).dp
-          val yDp = (-118f - radiusY * sin(angle)).dp
-          val filled = (i + 1) <= celebration.newRank
-          Text(
-            text = "★",
-            fontSize = 22.sp,
-            color = if (filled) Color.White else Color.White.copy(alpha = 0.28f),
-            style = if (filled) {
-              TextStyle(
-                shadow = Shadow(
-                  color = palette.accentMain,
-                  offset = Offset.Zero,
-                  blurRadius = 14f
-                )
-              )
-            } else {
-              TextStyle.Default
-            },
-            modifier = Modifier
-              .align(Alignment.Center)
-              .offset(x = xDp, y = yDp)
-          )
-        }
+    val isLandscape = maxWidth > maxHeight
+    val cardWidth = if (isLandscape) {
+      (maxHeight * 0.44f).coerceIn(145.dp, 210.dp)
+    } else {
+      (maxWidth * 0.44f).coerceIn(155.dp, 210.dp)
+    }
+    val cardHeight = cardWidth * 1.48f
 
-        ArcanaCardCanvas(
-          arcanaName = celebration.arcana,
-          borderWidth = 2.dp,
-          cornerRadius = 5.dp,
-          modifier = Modifier
-            .size(width = 164.dp, height = 250.dp)
-            .graphicsLayer {
-              rotationZ = -6f
-              rotationY = 10f
-            }
-        )
+    // P3R cobalt column, horizontal cyan band, electric blue shards, and 4-point sparkles (Image 2)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+
+      // 1. Vertical royal blue column behind card
+      val colLeft = if (isLandscape) w * 0.11f else w * 0.22f
+      val colRight = if (isLandscape) w * 0.34f else w * 0.78f
+      drawRect(
+        color = Color(0xFF1A5AF0).copy(alpha = 0.88f),
+        topLeft = Offset(colLeft, 0f),
+        size = androidx.compose.ui.geometry.Size(colRight - colLeft, h)
+      )
+
+      // 2. Horizontal cyan ribbon behind rank info
+      val bandTop = if (isLandscape) h * 0.56f else h * 0.59f
+      val bandBottom = if (isLandscape) h * 0.71f else h * 0.73f
+      drawRect(
+        color = Color(0xFF0099D6).copy(alpha = 0.88f),
+        topLeft = Offset(0f, bandTop),
+        size = androidx.compose.ui.geometry.Size(w, bandBottom - bandTop)
+      )
+
+      // 3. Dark royal angled accent shard at lower-left
+      val leftShard = Path().apply {
+        moveTo(0f, h * 0.74f)
+        lineTo(w * 0.12f, h * 0.70f)
+        lineTo(w * 0.18f, h)
+        lineTo(0f, h)
+        close()
       }
+      drawPath(leftShard, color = Color(0xFF0020A8).copy(alpha = 0.90f))
 
-      Spacer(modifier = Modifier.height(6.dp))
-
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-      ) {
-        Text(
-          text = "${celebration.newRank}",
-          style = TextStyle(
-            fontFamily = AntonFontFamily,
-            fontStyle = FontStyle.Italic,
-            fontSize = 92.sp,
-            color = Color.White,
-            shadow = Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(6f, 6f), blurRadius = 6f)
-          )
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(horizontalAlignment = Alignment.Start) {
-          Text(
-            text = "RANK",
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = 20.sp,
-              letterSpacing = 2.sp,
-              color = Color.White
-            )
-          )
-          Text(
-            text = celebration.arcana,
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = 34.sp,
-              color = Color.White
-            )
-          )
-          Spacer(modifier = Modifier.height(4.dp))
-          Box(
-            modifier = Modifier
-              .clip(RoundedCornerShape(2.dp))
-              .background(Color.Black)
-              .padding(horizontal = 12.dp, vertical = 4.dp)
-          ) {
-            Text(
-              text = celebration.role,
-              style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-              )
-            )
-          }
+      // 4. Electric cobalt diagonal polygon shard behind the giant Rank Number
+      val rankShard = if (isLandscape) {
+        Path().apply {
+          moveTo(w * 0.38f, h * 0.35f)
+          lineTo(w * 0.59f, h * 0.43f)
+          lineTo(w * 0.47f, h * 0.86f)
+          lineTo(w * 0.25f, h * 0.76f)
+          close()
+        }
+      } else {
+        Path().apply {
+          moveTo(w * 0.26f, h * 0.44f)
+          lineTo(w * 0.62f, h * 0.50f)
+          lineTo(w * 0.48f, h * 0.83f)
+          lineTo(w * 0.12f, h * 0.77f)
+          close()
         }
       }
+      drawPath(rankShard, color = Color(0xFF002CFF).copy(alpha = 0.92f))
 
-      Spacer(modifier = Modifier.height(24.dp))
+      // 5. Four-point P3R sparkle bursts & trailing dust motes
+      drawFourPointSparkle(Offset(w * 0.17f, h * 0.08f), 7.dp.toPx(), P3Accent)
+      drawFourPointSparkle(Offset(w * 0.51f, h * 0.36f), 6.dp.toPx(), P3Accent)
+      drawFourPointSparkle(Offset(w * 0.19f, h * 0.88f), 5.5.dp.toPx(), Color.White)
+      drawFourPointSparkle(Offset(w * 0.41f, h * 0.27f), 4.5.dp.toPx(), Color.White.copy(alpha = 0.9f))
+      drawFourPointSparkle(Offset(w * 0.77f, h * 0.47f), 5.dp.toPx(), P3Accent.copy(alpha = 0.85f))
 
-      Box(
-        modifier = Modifier
-          .heightIn(min = 50.dp)
-          .clip(RoundedCornerShape(4.dp))
-          .background(palette.accentMain)
-          .border(2.dp, Color.White, RoundedCornerShape(4.dp))
-          .clickable(role = Role.Button, onClick = onContinue)
-          .minimumInteractiveComponentSize()
-          .padding(horizontal = 36.dp, vertical = 12.dp)
-          .testTag("btn_close_cinematic"),
-        contentAlignment = Alignment.Center
-      ) {
-        Text(
-          text = "CONTINUE",
-          style = TextStyle(
-            fontFamily = AntonFontFamily,
-            fontSize = 18.sp,
-            letterSpacing = 1.sp,
-            color = palette.onAccent
-          )
+      listOf(
+        Offset(w * 0.43f, h * 0.20f),
+        Offset(w * 0.48f, h * 0.15f),
+        Offset(w * 0.54f, h * 0.11f),
+        Offset(w * 0.58f, h * 0.08f),
+        Offset(w * 0.29f, h * 0.86f)
+      ).forEachIndexed { idx, pt ->
+        drawCircle(
+          color = P3Accent.copy(alpha = 0.75f),
+          radius = (1.6f + (idx % 2) * 0.8f).dp.toPx(),
+          center = pt
         )
       }
     }
+
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = 20.dp, vertical = 18.dp)
+    ) {
+      if (isLandscape) {
+        // 16:9 side-by-side matching Image 2 directly
+        Row(
+          modifier = Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .widthIn(max = 840.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center
+        ) {
+          RankUpCardWithHalo(
+            arcanaName = celebration.arcana,
+            newRank = celebration.newRank,
+            cardWidth = cardWidth,
+            cardHeight = cardHeight
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          RankUpNumberAndBanner(
+            newRank = celebration.newRank,
+            arcana = celebration.arcana,
+            role = celebration.role,
+            compact = false,
+            modifier = Modifier.padding(top = 48.dp)
+          )
+        }
+      } else {
+        // Portrait composition preserving card halo + giant overlapping number + banner across cyan band
+        Column(
+          modifier = Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .widthIn(max = 460.dp)
+            .padding(bottom = 36.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          RankUpCardWithHalo(
+            arcanaName = celebration.arcana,
+            newRank = celebration.newRank,
+            cardWidth = cardWidth,
+            cardHeight = cardHeight
+          )
+          RankUpNumberAndBanner(
+            newRank = celebration.newRank,
+            arcana = celebration.arcana,
+            role = celebration.role,
+            compact = true,
+            modifier = Modifier.offset(y = (-14).dp)
+          )
+        }
+      }
+
+      P3OkButton(
+        onClick = onContinue,
+        testTag = "btn_close_cinematic",
+        modifier = Modifier.align(Alignment.BottomEnd)
+      )
+    }
+  }
+}
+
+@Composable
+private fun RankUpCardWithHalo(
+  arcanaName: String,
+  newRank: Int,
+  cardWidth: Dp,
+  cardHeight: Dp
+) {
+  val haloWidth = cardWidth * 1.72f
+  val haloHeight = cardHeight * 1.32f
+
+  Box(
+    modifier = Modifier.size(width = haloWidth, height = haloHeight),
+    contentAlignment = Alignment.Center
+  ) {
+    // Unfilled stars sit behind the card along the tilted 10-star halo
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      drawHaloStars(
+        newRank = newRank,
+        drawFilledOnly = false,
+        cardW = cardWidth.toPx(),
+        cardH = cardHeight.toPx()
+      )
+    }
+
+    ArcanaCardCanvas(
+      arcanaName = arcanaName,
+      borderWidth = 1.5.dp,
+      cornerRadius = 3.dp,
+      modifier = Modifier
+        .size(width = cardWidth, height = cardHeight)
+        .graphicsLayer {
+          rotationZ = -9f
+          shadowElevation = 22f
+        }
+    )
+
+    // Earned solid white glowing stars sit in front (matching Star #1 at bottom-left of card in Image 2)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      drawHaloStars(
+        newRank = newRank,
+        drawFilledOnly = true,
+        cardW = cardWidth.toPx(),
+        cardH = cardHeight.toPx()
+      )
+    }
+  }
+}
+
+private fun DrawScope.drawHaloStars(
+  newRank: Int,
+  drawFilledOnly: Boolean,
+  cardW: Float,
+  cardH: Float
+) {
+  val cx = size.width * 0.5f
+  val cy = size.height * 0.5f
+  val rx = cardW * 0.72f
+  val ry = cardH * 0.57f
+  val startDeg = 122.0
+  val stepDeg = 27.5
+
+  for (i in 0 until 10) {
+    val filled = (i + 1) <= newRank
+    if (filled != drawFilledOnly) continue
+
+    val angleRad = Math.toRadians(startDeg + i * stepDeg)
+    val sx = cx + (rx * cos(angleRad)).toFloat()
+    val sy = cy + (ry * sin(angleRad)).toFloat()
+
+    if (filled) {
+      val outerR = 19.dp.toPx()
+      val innerR = 7.6.dp.toPx()
+      drawPath(
+        path = createFivePointStarPath(Offset(sx, sy), outerR * 1.32f, innerR * 1.32f, -10f),
+        color = P3Accent.copy(alpha = 0.34f)
+      )
+      drawPath(
+        path = createFivePointStarPath(Offset(sx, sy), outerR, innerR, -10f),
+        color = Color.White
+      )
+    } else {
+      val outerR = 13.5.dp.toPx()
+      val innerR = 5.4.dp.toPx()
+      val starPath = createFivePointStarPath(Offset(sx, sy), outerR, innerR, -10f)
+      drawPath(starPath, color = Color(0xFF071A3C).copy(alpha = 0.92f))
+      drawPath(starPath, color = Color(0xFFD0E3FA), style = Stroke(width = 1.8.dp.toPx()))
+    }
+  }
+}
+
+private fun createFivePointStarPath(
+  center: Offset,
+  outerRadius: Float,
+  innerRadius: Float,
+  rotationDeg: Float
+): Path {
+  val path = Path()
+  val baseAngle = Math.toRadians(-90.0 + rotationDeg)
+  val step = PI / 5.0
+  for (i in 0 until 10) {
+    val r = if (i % 2 == 0) outerRadius else innerRadius
+    val a = baseAngle + i * step
+    val x = center.x + (r * cos(a)).toFloat()
+    val y = center.y + (r * sin(a)).toFloat()
+    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+  }
+  path.close()
+  return path
+}
+
+private fun DrawScope.drawFourPointSparkle(
+  center: Offset,
+  radius: Float,
+  color: Color
+) {
+  val inner = radius * 0.24f
+  val path = Path().apply {
+    moveTo(center.x, center.y - radius)
+    lineTo(center.x + inner, center.y - inner)
+    lineTo(center.x + radius, center.y)
+    lineTo(center.x + inner, center.y + inner)
+    lineTo(center.x, center.y + radius)
+    lineTo(center.x - inner, center.y + inner)
+    lineTo(center.x - radius, center.y)
+    lineTo(center.x - inner, center.y - inner)
+    close()
+  }
+  drawPath(path, color = color)
+}
+
+@Composable
+private fun RankUpNumberAndBanner(
+  newRank: Int,
+  arcana: String,
+  role: String,
+  compact: Boolean,
+  modifier: Modifier = Modifier
+) {
+  val isDoubleDigit = newRank >= 10
+  val numberSize = when {
+    compact && isDoubleDigit -> 102.sp
+    compact -> 118.sp
+    isDoubleDigit -> 118.sp
+    else -> 138.sp
+  }
+  val arcanaSize = when {
+    arcana.length >= 13 -> if (compact) 26.sp else 32.sp
+    compact -> 34.sp
+    else -> 42.sp
+  }
+
+  Row(
+    modifier = modifier,
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center
+  ) {
+    Text(
+      text = "$newRank",
+      style = TextStyle(
+        fontFamily = AntonFontFamily,
+        fontSize = numberSize,
+        lineHeight = numberSize,
+        letterSpacing = if (isDoubleDigit) (-4).sp else 0.sp,
+        color = Color.White,
+        shadow = Shadow(
+          color = Color(0x8800102A),
+          offset = Offset(4f, 6f),
+          blurRadius = 6f
+        )
+      )
+    )
+    Spacer(modifier = Modifier.width(if (compact) 10.dp else 14.dp))
+    Column(horizontalAlignment = Alignment.Start) {
+      Text(
+        text = "RANK",
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = if (compact) 15.sp else 17.sp,
+          letterSpacing = 0.8.sp,
+          color = Color.White
+        )
+      )
+      Text(
+        text = arcana,
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.Bold,
+          fontSize = arcanaSize,
+          lineHeight = arcanaSize,
+          color = Color.White
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+      Spacer(modifier = Modifier.height(5.dp))
+      Box(
+        modifier = Modifier
+          .widthIn(min = if (compact) 145.dp else 190.dp)
+          .background(Color(0xFF0E1624))
+          .padding(horizontal = 14.dp, vertical = 5.dp)
+      ) {
+        Text(
+          text = role,
+          style = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = if (compact) 13.sp else 15.sp,
+            color = Color(0xFF14CCFF)
+          ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun P3OkButton(
+  onClick: () -> Unit,
+  testTag: String,
+  modifier: Modifier = Modifier
+) {
+  Row(
+    modifier = modifier
+      .heightIn(min = 48.dp)
+      .clip(RoundedCornerShape(24.dp))
+      .clickable(role = Role.Button, onClick = onClick)
+      .minimumInteractiveComponentSize()
+      .padding(horizontal = 10.dp, vertical = 6.dp)
+      .testTag(testTag),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(5.dp)
+  ) {
+    Box(
+      modifier = Modifier
+        .size(28.dp)
+        .clip(CircleShape)
+        .background(Color(0x55000000))
+        .border(2.2.dp, Color(0xFFA2EE00), CircleShape),
+      contentAlignment = Alignment.Center
+    ) {
+      Text(
+        text = "A",
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 15.sp,
+          color = Color(0xFFA2EE00)
+        )
+      )
+    }
+    Text(
+      text = "OK",
+      style = TextStyle(
+        fontFamily = AntonFontFamily,
+        fontStyle = FontStyle.Italic,
+        fontSize = 24.sp,
+        letterSpacing = 0.8.sp,
+        color = Color.White,
+        shadow = Shadow(
+          color = Color(0xCC001228),
+          offset = Offset(2f, 2f),
+          blurRadius = 6f
+        )
+      )
+    )
   }
 }
 
@@ -772,7 +1161,6 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
       val ribbon1OffsetY = -h * (1f - p)
       val ribbon2OffsetY = h * (1f - p)
 
-      // Upper cyan slash ribbon
       val path1 = Path().apply {
         moveTo(-w * 0.2f, ribbon1OffsetY - h * 0.1f)
         lineTo(w * 1.2f, ribbon1OffsetY + h * 0.12f)
@@ -782,7 +1170,6 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
       }
       drawPath(path1, color = Color(0xFF00C8FF))
 
-      // Lower deep navy slash ribbon
       val path2 = Path().apply {
         moveTo(-w * 0.2f, ribbon2OffsetY + h * 0.40f)
         lineTo(w * 1.2f, ribbon2OffsetY + h * 0.62f)
@@ -1002,7 +1389,7 @@ fun AddEditBondDialog(
           verticalAlignment = Alignment.CenterVertically
         ) {
           Text(
-            text = "Rank $rank",
+            text = if (rank >= 10) "Rank 10 (MAX)" else "Rank $rank",
             color = palette.inputText,
             fontWeight = FontWeight.Bold
           )
@@ -1018,7 +1405,7 @@ fun AddEditBondDialog(
         ) {
           for (r in 1..10) {
             DropdownMenuItem(
-              text = { Text("Rank $r") },
+              text = { Text(if (r == 10) "Rank 10 (MAX)" else "Rank $r") },
               onClick = {
                 rank = r
                 rankMenuOpen = false
@@ -1119,7 +1506,11 @@ fun EventMemoryDialog(
       )
       Spacer(modifier = Modifier.height(6.dp))
       Text(
-        text = "${celebration.name} advanced to Rank ${celebration.newRank}!",
+        text = if (celebration.newRank >= 10) {
+          "${celebration.name} reached MAX Rank 10!"
+        } else {
+          "${celebration.name} advanced to Rank ${celebration.newRank}!"
+        },
         style = TextStyle(
           fontFamily = AntonFontFamily,
           fontSize = 18.sp,

@@ -173,7 +173,7 @@ fun SLinkMainApp(
   val recentLinks by viewModel.recentLinks.collectAsStateWithLifecycle()
   val statsMap by viewModel.activeThemeStats.collectAsStateWithLifecycle()
   val activeDetailLink by viewModel.activeDetailLink.collectAsStateWithLifecycle()
-  val contractArcana by viewModel.contractArcana.collectAsStateWithLifecycle()
+  val contractCeremony by viewModel.contractCeremony.collectAsStateWithLifecycle()
   val rankUpCelebration by viewModel.rankUpCelebration.collectAsStateWithLifecycle()
   val eventMemoryTarget by viewModel.eventMemoryTarget.collectAsStateWithLifecycle()
   val timeSlashPeriod by viewModel.timeSlashPeriod.collectAsStateWithLifecycle()
@@ -319,15 +319,15 @@ fun SLinkMainApp(
             bondDialogVisible = true
           },
           onSever = { confirmSeverBond = link },
-          onContractVow = { viewModel.playContractVow(link.arcana) },
+          onContractVow = { viewModel.playContractVow(link.arcana, isMaxRank = link.rankInt >= 10) },
           onRankUp = { viewModel.triggerRankUp(link) }
         )
       }
 
-      // Velvet Room "I Am Thou, Thou Art I" Awakening Ceremony
-      contractArcana?.let { arcana ->
+      // Velvet Room Awakening Ceremony (New Bond or Rank 10 Maxed)
+      contractCeremony?.let { ceremony ->
         ContractAwakeningOverlay(
-          arcanaName = arcana,
+          ceremony = ceremony,
           onDismiss = { viewModel.dismissContractScene() }
         )
       }

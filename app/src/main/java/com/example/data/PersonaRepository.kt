@@ -255,8 +255,12 @@ class PersonaRepository(
       val uid = requireUserId()
       check(uid == userId) { "Signed-in user mismatch." }
       require(linkId.isNotBlank()) { "Link ID must not be blank" }
+      require(newRank in 1..10) { "Rank must be between 1 and 10" }
       val docRef = db.collection("users").document(uid).collection("social_links").document(linkId)
       docPath = docRef.path
+      val currentSnap = docRef.get().await()
+      val existingRank = currentSnap.getLong("rank") ?: 1L
+      require(existingRank < 10L || newRank == 10) { "Social Link is already at MAX rank (10)." }
       docRef.update(
         mapOf(
           "rank" to newRank.coerceIn(1, 10).toLong(),

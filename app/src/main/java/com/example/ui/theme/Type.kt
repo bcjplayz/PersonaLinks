@@ -18,6 +18,10 @@ val PlayfairFontFamily = FontFamily(
   Font(R.font.playfair_display, FontWeight.Bold)
 )
 
+val InstrumentSerifFontFamily = FontFamily(
+  Font(R.font.instrument_serif, FontWeight.Normal)
+)
+
 val PlusJakartaFontFamily = FontFamily(
   Font(R.font.plus_jakarta_sans, FontWeight.Normal),
   Font(R.font.plus_jakarta_sans, FontWeight.Medium),
