@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,8 +45,14 @@ import com.example.ui.theme.SeverDangerRed
 fun SystemSettingsScreen(
   activeTheme: PersonaThemeMode,
   hasCustomAudio: Boolean,
+  sfxEnabled: Boolean,
+  bgmEnabled: Boolean,
+  romanceRouteEnabled: Boolean,
   userEmail: String?,
   onSelectTheme: (PersonaThemeMode) -> Unit,
+  onToggleSfx: (Boolean) -> Unit,
+  onToggleBgm: (Boolean) -> Unit,
+  onToggleRomanceRoute: (Boolean) -> Unit,
   onLoadAudioClick: () -> Unit,
   onPreviewAudioClick: () -> Unit,
   onClearAudioClick: () -> Unit,
@@ -102,14 +111,35 @@ fun SystemSettingsScreen(
         }
       }
 
-      // 2. Contract Audio Card
+      // 2. Contract Audio & SFX Card
       item {
-        SystemCardSection(title = "AUDIO & VOICE FILE") {
+        SystemCardSection(title = "AUDIO, BGM & SFX") {
+          AudioToggleRow(
+            title = "UI & Rank-Up SFX",
+            subtitle = "Zero-latency P3R chimes, star pops & menu ticks",
+            checked = sfxEnabled,
+            onCheckedChange = onToggleSfx
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          AudioToggleRow(
+            title = "Background Music (BGM)",
+            subtitle = "Ambient loop + Velvet Room ceremony score",
+            checked = bgmEnabled,
+            onCheckedChange = onToggleBgm
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          AudioToggleRow(
+            title = "Romance Route Rank-10 Voices",
+            subtitle = "Intimate Rank 10 vows for Priestess, Empress, Lovers, Justice & Strength",
+            checked = romanceRouteEnabled,
+            onCheckedChange = onToggleRomanceRoute
+          )
+          Spacer(modifier = Modifier.height(10.dp))
           Text(
             text = if (hasCustomAudio) {
-              "Custom contract audio file is active. Tap below to revert to the built-in \"I am thou\" voice clip."
+              "Custom contract audio file is active. Tap below to revert to the built-in per-Arcana voice clips."
             } else {
-              "Built-in \"I am thou, Thou art I\" voice clip is bundled and preloaded for instant playback. You can also load a custom audio file."
+              "Per-Arcana \"I am thou, Thou art I\" New Bond & Rank 10 voices are preloaded for instant playback."
             },
             style = MaterialTheme.typography.bodySmall.copy(
               color = palette.textMuted,
@@ -205,6 +235,52 @@ fun SystemSettingsScreen(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun AudioToggleRow(
+  title: String,
+  subtitle: String,
+  checked: Boolean,
+  onCheckedChange: (Boolean) -> Unit
+) {
+  val palette = LocalPersonaPalette.current
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(vertical = 2.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+      Text(
+        text = title,
+        style = MaterialTheme.typography.bodyMedium.copy(
+          color = palette.textMain,
+          fontWeight = FontWeight.Bold
+        )
+      )
+      Text(
+        text = subtitle,
+        style = MaterialTheme.typography.bodySmall.copy(
+          color = palette.textMuted,
+          fontSize = 11.sp,
+          lineHeight = 14.sp
+        )
+      )
+    }
+    Switch(
+      checked = checked,
+      onCheckedChange = onCheckedChange,
+      colors = SwitchDefaults.colors(
+        checkedThumbColor = palette.onAccent,
+        checkedTrackColor = palette.accentMain,
+        uncheckedThumbColor = palette.textMuted,
+        uncheckedTrackColor = palette.pipTrack
+      ),
+      modifier = Modifier.testTag("switch_${title.lowercase().replace(Regex("[^a-z0-9]+"), "_")}")
+    )
   }
 }
 

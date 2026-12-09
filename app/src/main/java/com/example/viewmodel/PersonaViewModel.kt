@@ -12,6 +12,7 @@ import com.example.model.MainTab
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStat
+import com.example.model.SocialStatsCatalog
 import com.example.model.StatDefinition
 import com.example.model.UiState
 import com.google.firebase.Timestamp
@@ -85,6 +86,15 @@ class PersonaViewModel(
   private val _hasCustomAudio = MutableStateFlow(soundEngine.hasCustomContractAudio())
   val hasCustomAudio: StateFlow<Boolean> = _hasCustomAudio.asStateFlow()
 
+  private val _sfxEnabled = MutableStateFlow(soundEngine.sfxEnabled)
+  val sfxEnabled: StateFlow<Boolean> = _sfxEnabled.asStateFlow()
+
+  private val _bgmEnabled = MutableStateFlow(soundEngine.bgmEnabled)
+  val bgmEnabled: StateFlow<Boolean> = _bgmEnabled.asStateFlow()
+
+  private val _romanceRouteEnabled = MutableStateFlow(soundEngine.romanceRouteEnabled)
+  val romanceRouteEnabled: StateFlow<Boolean> = _romanceRouteEnabled.asStateFlow()
+
   private var simulatedPeriodIndex = 2
 
   val themeMode: StateFlow<PersonaThemeMode> = repository.observeUserSettings(currentUserId)
@@ -146,6 +156,19 @@ class PersonaViewModel(
     initialValue = emptyMap()
   )
 
+  init {
+    viewModelScope.launch {
+      combine(themeMode, activeThemeStats) { mode, statsMap ->
+        val defs = SocialStatsCatalog.definitionsFor(mode)
+        defs.isNotEmpty() && defs.all { def ->
+          (statsMap[def.name]?.rankInt ?: 1) >= def.maxRank
+        }
+      }.collect { allMax ->
+        soundEngine.setAmbientAllMax(allMax)
+      }
+    }
+  }
+
   val filteredLinks: StateFlow<List<SocialLink>> = combine(
     socialLinksState,
     _searchQuery,
@@ -198,7 +221,14 @@ class PersonaViewModel(
   )
 
   fun selectTab(tab: MainTab) {
-    _selectedTab.value = tab
+    if (tab != _selectedTab.value) {
+      if (tab == MainTab.STATUS) {
+        soundEngine.playUiHome()
+      } else {
+        soundEngine.playUiSwitch()
+      }
+      _selectedTab.value = tab
+    }
   }
 
   fun updateSearchQuery(query: String) {
@@ -206,18 +236,24 @@ class PersonaViewModel(
   }
 
   fun updateSortOption(option: BondSortOption) {
+    if (option != _sortOption.value) {
+      soundEngine.playUiSwitch()
+    }
     _sortOption.value = option
   }
 
   fun openDetail(linkId: String) {
+    soundEngine.playMenuOpen()
     _activeDetailId.value = linkId
   }
 
   fun closeDetail() {
+    soundEngine.playMenuClose()
     _activeDetailId.value = null
   }
 
   fun setTheme(mode: PersonaThemeMode) {
+    soundEngine.playUiSwitch()
     viewModelScope.launch {
       repository.saveTheme(currentUserId, mode)
         .onSuccess { showToast("${mode.displayName.uppercase()} ACTIVE") }
@@ -235,10 +271,11 @@ class PersonaViewModel(
     val cleanRank = rank.coerceIn(1, 10)
     val cleanRole = role.trim().ifBlank { "Companion" }
     val cleanName = name.trim()
+    soundEngine.playUiPress()
     viewModelScope.launch {
       repository.addSocialLink(currentUserId, cleanName, cleanRole, arcana, cleanRank, description)
         .onSuccess { newId ->
-          soundEngine.playContractAwakening()
+          soundEngine.playContractAwakening(arcana = arcana, isMaxRank = false)
           _contractCeremony.value = ContractCeremonyState(
             arcana = arcana,
             mode = ContractCeremonyMode.NEW_BOND,
@@ -266,6 +303,7 @@ class PersonaViewModel(
     rank: Int,
     description: String
   ) {
+    soundEngine.playUiPress()
     viewModelScope.launch {
       repository.updateSocialLink(
         userId = currentUserId,
@@ -285,6 +323,7 @@ class PersonaViewModel(
   }
 
   fun severBond(linkId: String) {
+    soundEngine.playUiBack()
     viewModelScope.launch {
       repository.deleteSocialLink(currentUserId, linkId)
         .onSuccess {
@@ -299,10 +338,12 @@ class PersonaViewModel(
 
   fun triggerRankUp(link: SocialLink) {
     if (link.rankInt >= 10) {
+      soundEngine.playUiBack()
       showToast("MAX RANK REACHED")
       return
     }
     val nextRank = (link.rankInt + 1).coerceAtMost(10)
+    soundEngine.playUiPress()
     viewModelScope.launch {
       repository.rankUpSocialLink(
         userId = currentUserId,
@@ -310,7 +351,7 @@ class PersonaViewModel(
         newRank = nextRank,
         latestEventNote = link.latestEventNote
       ).onSuccess {
-        soundEngine.playRankUpFanfare()
+        soundEngine.playRankUpSequence(nextRank)
         _rankUpCelebration.value = RankUpCelebration(
           linkId = link.id,
           newRank = nextRank,
@@ -328,16 +369,22 @@ class PersonaViewModel(
   fun dismissRankUpSplash() {
     val celebration = _rankUpCelebration.value
     _rankUpCelebration.value = null
+    soundEngine.stopRankUpSequence()
+    soundEngine.playUiPress()
     if (celebration != null) {
       if (celebration.newRank >= 10) {
         // Rank 10 Maxed Awakening hits only after hitting rank 10!
-        soundEngine.playContractAwakening()
+        soundEngine.playContractAwakening(
+          arcana = celebration.arcana,
+          isMaxRank = true
+        )
         _contractCeremony.value = ContractCeremonyState(
           arcana = celebration.arcana,
           mode = ContractCeremonyMode.MAX_RANK_10,
           pendingMemoryAfter = if (celebration.isInitialCreation) null else celebration
         )
       } else if (!celebration.isInitialCreation) {
+        soundEngine.playMenuOpen()
         _eventMemoryTarget.value = celebration
       }
     }
@@ -346,6 +393,7 @@ class PersonaViewModel(
   fun submitEventMemory(note: String) {
     val target = _eventMemoryTarget.value
     _eventMemoryTarget.value = null
+    soundEngine.playUiPress()
     val trimmed = note.trim()
     if (target != null && trimmed.isNotEmpty()) {
       viewModelScope.launch {
@@ -364,6 +412,7 @@ class PersonaViewModel(
   }
 
   fun skipEventMemory() {
+    soundEngine.playUiBack()
     _eventMemoryTarget.value = null
   }
 
@@ -382,7 +431,10 @@ class PersonaViewModel(
       leveledUp = true
     }
 
-    soundEngine.playStatUpChime()
+    soundEngine.playStatTrain(
+      leveledUp = leveledUp,
+      isNowMax = leveledUp && nextRank >= definition.maxRank
+    )
     if (leveledUp) {
       showToast("${definition.name.uppercase()} LEVEL UP!")
     }
@@ -401,7 +453,8 @@ class PersonaViewModel(
   }
 
   fun playContractVow(arcana: String, isMaxRank: Boolean = false) {
-    soundEngine.playContractAwakening()
+    soundEngine.playUiPress()
+    soundEngine.playContractAwakening(arcana = arcana, isMaxRank = isMaxRank)
     _contractCeremony.value = ContractCeremonyState(
       arcana = arcana,
       mode = if (isMaxRank) ContractCeremonyMode.MAX_RANK_10 else ContractCeremonyMode.NEW_BOND
@@ -412,11 +465,13 @@ class PersonaViewModel(
     val current = _contractCeremony.value
     _contractCeremony.value = null
     soundEngine.stopContractAudio()
+    soundEngine.playUiPress()
 
     if (current?.followUpRankUp != null) {
-      soundEngine.playRankUpFanfare()
+      soundEngine.playRankUpSequence(current.followUpRankUp.newRank)
       _rankUpCelebration.value = current.followUpRankUp
     } else if (current?.pendingMemoryAfter != null) {
+      soundEngine.playMenuOpen()
       _eventMemoryTarget.value = current.pendingMemoryAfter
     }
   }
@@ -435,26 +490,58 @@ class PersonaViewModel(
     }
   }
 
+  fun setSfxEnabled(enabled: Boolean) {
+    soundEngine.setSfxEnabled(enabled)
+    _sfxEnabled.value = enabled
+    if (enabled) soundEngine.playUiSwitch()
+  }
+
+  fun setBgmEnabled(enabled: Boolean) {
+    soundEngine.playUiSwitch()
+    soundEngine.setBgmEnabled(enabled)
+    _bgmEnabled.value = enabled
+  }
+
+  fun setRomanceRouteEnabled(enabled: Boolean) {
+    soundEngine.playUiSwitch()
+    soundEngine.setRomanceRouteEnabled(enabled)
+    _romanceRouteEnabled.value = enabled
+  }
+
+  fun setAppForeground(foreground: Boolean) {
+    soundEngine.setAppForeground(foreground)
+  }
+
+  fun playUiPress() = soundEngine.playUiPress()
+  fun playUiBack() = soundEngine.playUiBack()
+  fun playMenuOpen() = soundEngine.playMenuOpen()
+  fun playMenuClose() = soundEngine.playMenuClose()
+  fun playUiSwitch() = soundEngine.playUiSwitch()
+
   fun saveCustomAudio(uri: Uri) {
     viewModelScope.launch {
       val saved = soundEngine.saveCustomContractAudio(uri)
       _hasCustomAudio.value = saved
       if (saved) {
+        soundEngine.playUiPress()
         showToast("CONTRACT AUDIO SAVED!")
       } else {
+        soundEngine.playUiBack()
         showToast("COULD NOT LOAD AUDIO FILE")
       }
     }
   }
 
   fun clearCustomAudio() {
+    soundEngine.playUiSwitch()
     soundEngine.clearCustomContractAudio()
     _hasCustomAudio.value = false
     showToast("REVERTED TO BUNDLED VOICE")
   }
 
   fun previewContractAudio() {
-    soundEngine.playContractAwakening()
+    soundEngine.playUiPress()
+    soundEngine.playContractAwakening(arcana = "Fool", isMaxRank = false)
   }
 
   fun buildBackupJson(): String {
@@ -499,7 +586,7 @@ class PersonaViewModel(
 
   override fun onCleared() {
     super.onCleared()
-    soundEngine.stopContractAudio()
+    soundEngine.releaseAll()
   }
 
   private companion object {

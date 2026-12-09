@@ -48,7 +48,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -179,6 +182,24 @@ fun SLinkMainApp(
   val timeSlashPeriod by viewModel.timeSlashPeriod.collectAsStateWithLifecycle()
   val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
   val hasCustomAudio by viewModel.hasCustomAudio.collectAsStateWithLifecycle()
+  val sfxEnabled by viewModel.sfxEnabled.collectAsStateWithLifecycle()
+  val bgmEnabled by viewModel.bgmEnabled.collectAsStateWithLifecycle()
+  val romanceRouteEnabled by viewModel.romanceRouteEnabled.collectAsStateWithLifecycle()
+
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner, viewModel) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> viewModel.setAppForeground(true)
+        Lifecycle.Event.ON_PAUSE -> viewModel.setAppForeground(false)
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+    }
+  }
 
   var bondDialogVisible by remember { mutableStateOf(false) }
   var editingBond by remember { mutableStateOf<SocialLink?>(null) }
@@ -251,6 +272,7 @@ fun SLinkMainApp(
               recentLinks = recentLinks,
               linksState = linksState,
               onQuickAddClick = {
+                viewModel.playMenuOpen()
                 editingBond = null
                 bondDialogVisible = true
               },
@@ -265,6 +287,7 @@ fun SLinkMainApp(
               onSearchChange = { viewModel.updateSearchQuery(it) },
               onSortChange = { viewModel.updateSortOption(it) },
               onEstablishBondClick = {
+                viewModel.playMenuOpen()
                 editingBond = null
                 bondDialogVisible = true
               },
@@ -285,20 +308,37 @@ fun SLinkMainApp(
             MainTab.SYSTEM -> SystemSettingsScreen(
               activeTheme = themeMode,
               hasCustomAudio = hasCustomAudio,
+              sfxEnabled = sfxEnabled,
+              bgmEnabled = bgmEnabled,
+              romanceRouteEnabled = romanceRouteEnabled,
               userEmail = userEmail,
               onSelectTheme = { viewModel.setTheme(it) },
-              onLoadAudioClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+              onToggleSfx = { viewModel.setSfxEnabled(it) },
+              onToggleBgm = { viewModel.setBgmEnabled(it) },
+              onToggleRomanceRoute = { viewModel.setRomanceRouteEnabled(it) },
+              onLoadAudioClick = {
+                viewModel.playMenuOpen()
+                audioPickerLauncher.launch(arrayOf("audio/*"))
+              },
               onPreviewAudioClick = { viewModel.previewContractAudio() },
               onClearAudioClick = { viewModel.clearCustomAudio() },
               onExportJsonClick = {
+                viewModel.playMenuOpen()
                 val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                 exportJsonLauncher.launch("Persona_Backup_$stamp.json")
               },
               onImportJsonClick = {
+                viewModel.playMenuOpen()
                 importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
               },
-              onResetDataClick = { confirmResetVisible = true },
-              onSignOutClick = onSignOut
+              onResetDataClick = {
+                viewModel.playMenuOpen()
+                confirmResetVisible = true
+              },
+              onSignOutClick = {
+                viewModel.playUiBack()
+                onSignOut()
+              }
             )
           }
         }
@@ -315,10 +355,14 @@ fun SLinkMainApp(
           link = link,
           onBack = { viewModel.closeDetail() },
           onEdit = {
+            viewModel.playMenuOpen()
             editingBond = link
             bondDialogVisible = true
           },
-          onSever = { confirmSeverBond = link },
+          onSever = {
+            viewModel.playMenuOpen()
+            confirmSeverBond = link
+          },
           onContractVow = { viewModel.playContractVow(link.arcana, isMaxRank = link.rankInt >= 10) },
           onRankUp = { viewModel.triggerRankUp(link) }
         )
@@ -362,7 +406,10 @@ fun SLinkMainApp(
       if (bondDialogVisible) {
         AddEditBondDialog(
           existingLink = editingBond,
-          onDismiss = { bondDialogVisible = false },
+          onDismiss = {
+            viewModel.playMenuClose()
+            bondDialogVisible = false
+          },
           onSubmit = { name, role, arcana, rank, desc ->
             val currentEdit = editingBond
             bondDialogVisible = false
@@ -391,7 +438,10 @@ fun SLinkMainApp(
           message = "Sever your Social Link with ${target.name} (${target.arcana})? This cannot be undone.",
           confirmLabel = "SEVER",
           isDestructive = true,
-          onDismiss = { confirmSeverBond = null },
+          onDismiss = {
+            viewModel.playUiBack()
+            confirmSeverBond = null
+          },
           onConfirm = {
             confirmSeverBond = null
             viewModel.severBond(target.id)
@@ -406,8 +456,12 @@ fun SLinkMainApp(
           message = "Reset all tracked Social Links and Social Stats?",
           confirmLabel = "RESET",
           isDestructive = true,
-          onDismiss = { confirmResetVisible = false },
+          onDismiss = {
+            viewModel.playUiBack()
+            confirmResetVisible = false
+          },
           onConfirm = {
+            viewModel.playUiBack()
             confirmResetVisible = false
             viewModel.resetAllData()
           }

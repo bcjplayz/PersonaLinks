@@ -706,6 +706,20 @@ fun RankUpCinematicOverlay(
 ) {
   BackHandler(onBack = onContinue)
 
+  val cardEnter = remember(celebration) { Animatable(0f) }
+  val rankEnter = remember(celebration) { Animatable(0f) }
+  val newStarPop = remember(celebration) { Animatable(0f) }
+
+  LaunchedEffect(celebration) {
+    cardEnter.snapTo(0f)
+    rankEnter.snapTo(0f)
+    newStarPop.snapTo(0f)
+    cardEnter.animateTo(1f, tween(210, easing = FastOutSlowInEasing))
+    rankEnter.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+    newStarPop.animateTo(1.36f, tween(140, easing = FastOutSlowInEasing))
+    newStarPop.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+  }
+
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
@@ -818,7 +832,9 @@ fun RankUpCinematicOverlay(
             arcanaName = celebration.arcana,
             newRank = celebration.newRank,
             cardWidth = cardWidth,
-            cardHeight = cardHeight
+            cardHeight = cardHeight,
+            cardEnterProgress = cardEnter.value,
+            newStarScale = newStarPop.value
           )
           Spacer(modifier = Modifier.width(6.dp))
           RankUpNumberAndBanner(
@@ -826,7 +842,12 @@ fun RankUpCinematicOverlay(
             arcana = celebration.arcana,
             role = celebration.role,
             compact = false,
-            modifier = Modifier.padding(top = 48.dp)
+            modifier = Modifier
+              .padding(top = 48.dp)
+              .graphicsLayer {
+                alpha = rankEnter.value
+                translationX = (1f - rankEnter.value) * 36f
+              }
           )
         }
       } else {
@@ -843,14 +864,21 @@ fun RankUpCinematicOverlay(
             arcanaName = celebration.arcana,
             newRank = celebration.newRank,
             cardWidth = cardWidth,
-            cardHeight = cardHeight
+            cardHeight = cardHeight,
+            cardEnterProgress = cardEnter.value,
+            newStarScale = newStarPop.value
           )
           RankUpNumberAndBanner(
             newRank = celebration.newRank,
             arcana = celebration.arcana,
             role = celebration.role,
             compact = true,
-            modifier = Modifier.offset(y = (-14).dp)
+            modifier = Modifier
+              .offset(y = (-14).dp)
+              .graphicsLayer {
+                alpha = rankEnter.value
+                translationX = (1f - rankEnter.value) * 32f
+              }
           )
         }
       }
@@ -869,7 +897,9 @@ private fun RankUpCardWithHalo(
   arcanaName: String,
   newRank: Int,
   cardWidth: Dp,
-  cardHeight: Dp
+  cardHeight: Dp,
+  cardEnterProgress: Float,
+  newStarScale: Float
 ) {
   val haloWidth = cardWidth * 1.72f
   val haloHeight = cardHeight * 1.32f
@@ -884,7 +914,8 @@ private fun RankUpCardWithHalo(
         newRank = newRank,
         drawFilledOnly = false,
         cardW = cardWidth.toPx(),
-        cardH = cardHeight.toPx()
+        cardH = cardHeight.toPx(),
+        newStarScale = newStarScale
       )
     }
 
@@ -895,7 +926,11 @@ private fun RankUpCardWithHalo(
       modifier = Modifier
         .size(width = cardWidth, height = cardHeight)
         .graphicsLayer {
-          rotationZ = -9f
+          val s = 0.84f + 0.16f * cardEnterProgress
+          scaleX = s
+          scaleY = s
+          alpha = cardEnterProgress
+          rotationZ = -9f - (1f - cardEnterProgress) * 14f
           shadowElevation = 22f
         }
     )
@@ -906,7 +941,8 @@ private fun RankUpCardWithHalo(
         newRank = newRank,
         drawFilledOnly = true,
         cardW = cardWidth.toPx(),
-        cardH = cardHeight.toPx()
+        cardH = cardHeight.toPx(),
+        newStarScale = newStarScale
       )
     }
   }
@@ -916,7 +952,8 @@ private fun DrawScope.drawHaloStars(
   newRank: Int,
   drawFilledOnly: Boolean,
   cardW: Float,
-  cardH: Float
+  cardH: Float,
+  newStarScale: Float
 ) {
   val cx = size.width * 0.5f
   val cy = size.height * 0.5f
@@ -926,7 +963,8 @@ private fun DrawScope.drawHaloStars(
   val stepDeg = 27.5
 
   for (i in 0 until 10) {
-    val filled = (i + 1) <= newRank
+    val starNumber = i + 1
+    val filled = starNumber <= newRank
     if (filled != drawFilledOnly) continue
 
     val angleRad = Math.toRadians(startDeg + i * stepDeg)
@@ -934,8 +972,9 @@ private fun DrawScope.drawHaloStars(
     val sy = cy + (ry * sin(angleRad)).toFloat()
 
     if (filled) {
-      val outerR = 19.dp.toPx()
-      val innerR = 7.6.dp.toPx()
+      val popScale = if (starNumber == newRank) newStarScale.coerceAtLeast(0.05f) else 1f
+      val outerR = 19.dp.toPx() * popScale
+      val innerR = 7.6.dp.toPx() * popScale
       drawPath(
         path = createFivePointStarPath(Offset(sx, sy), outerR * 1.32f, innerR * 1.32f, -10f),
         color = P3Accent.copy(alpha = 0.34f)
