@@ -7,6 +7,7 @@ import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStat
 import com.example.model.SocialStatsCatalog
+import com.example.model.StatTask
 import com.example.model.UserSettings
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -106,6 +107,30 @@ class PersonaRepository(
         .snapshots()
         .map { snapshot ->
           snapshot.toObjects(SocialStat::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        }
+        .catch { error ->
+          val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+          if (firestoreError == null && error is CancellationException) throw error
+          val ex = firestoreError ?: (error as? Exception)
+          if (ex != null && auth.currentUser?.uid == uid) {
+            handleFirestoreError(ex, OperationType.LIST, path)
+          }
+          throw error
+        }
+    )
+  }
+
+  fun observeStatTasks(userId: String): Flow<List<StatTask>> = flow {
+    val uid = requireUserId()
+    check(uid == userId) { "Signed-in user mismatch." }
+    val path = "users/$uid/stat_tasks"
+    emitAll(
+      db.collection("users").document(uid).collection("stat_tasks")
+        .snapshots()
+        .map { snapshot ->
+          snapshot.toObjects(StatTask::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
         }
         .catch { error ->
           val firestoreError = generateSequence(error) { it.cause }
@@ -343,7 +368,7 @@ class PersonaRepository(
       docPath = docRef.path
       val snap = docRef.get().await()
       val clampedRank = rank.coerceIn(1, 6).toLong()
-      val clampedPoints = points.coerceIn(0, 5).toLong()
+      val clampedPoints = points.coerceIn(0, 250).toLong()
       if (snap.exists()) {
         docRef.update(
           mapOf(
@@ -374,6 +399,95 @@ class PersonaRepository(
     }
   }
 
+  suspend fun addStatTask(
+    userId: String,
+    theme: PersonaThemeMode,
+    title: String,
+    statNames: List<String>,
+    pointsPerCompletion: Int,
+    repeatable: Boolean
+  ): Result<String> {
+    var docPath = "users/$userId/stat_tasks"
+    return try {
+      val uid = requireUserId()
+      check(uid == userId) { "Signed-in user mismatch." }
+      val cleanTitle = title.trim().take(60)
+      require(cleanTitle.isNotEmpty()) { "Task title must not be blank" }
+      val validNames = SocialStatsCatalog.definitionsFor(theme).map { it.name }.toSet()
+      val cleanStats = statNames.map { it.trim() }.filter { it in validNames }.distinct().take(5)
+      require(cleanStats.isNotEmpty()) { "Select at least one stat" }
+      val cleanPoints = pointsPerCompletion.coerceIn(1, 3).toLong()
+
+      val docRef = db.collection("users").document(uid).collection("stat_tasks").document()
+      docPath = docRef.path
+      docRef.set(
+        mapOf(
+          "userId" to uid,
+          "themeKey" to theme.key,
+          "title" to cleanTitle,
+          "statNames" to cleanStats,
+          "pointsPerCompletion" to cleanPoints,
+          "repeatable" to repeatable,
+          "completionCount" to 0L,
+          "createdAt" to FieldValue.serverTimestamp(),
+          "updatedAt" to FieldValue.serverTimestamp()
+        )
+      ).await()
+      Result.success(docRef.id)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.CREATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun incrementStatTaskCompletion(
+    userId: String,
+    taskId: String,
+    nextCount: Long
+  ): Result<Unit> {
+    var docPath = "users/$userId/stat_tasks/$taskId"
+    return try {
+      val uid = requireUserId()
+      check(uid == userId) { "Signed-in user mismatch." }
+      require(taskId.isNotBlank()) { "Task ID must not be blank" }
+      val clampedCount = nextCount.coerceIn(0L, 100000L)
+      val docRef = db.collection("users").document(uid).collection("stat_tasks").document(taskId)
+      docPath = docRef.path
+      docRef.update(
+        mapOf(
+          "completionCount" to clampedCount,
+          "updatedAt" to FieldValue.serverTimestamp()
+        )
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun deleteStatTask(userId: String, taskId: String): Result<Unit> {
+    var docPath = "users/$userId/stat_tasks/$taskId"
+    return try {
+      val uid = requireUserId()
+      check(uid == userId) { "Signed-in user mismatch." }
+      require(taskId.isNotBlank()) { "Task ID must not be blank" }
+      val docRef = db.collection("users").document(uid).collection("stat_tasks").document(taskId)
+      docPath = docRef.path
+      docRef.delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, docPath)
+      Result.failure(e)
+    }
+  }
+
   suspend fun resetAllUserData(userId: String): Result<Unit> {
     val basePath = "users/$userId"
     return try {
@@ -382,10 +496,12 @@ class PersonaRepository(
       val userDoc = db.collection("users").document(uid)
       val linksSnap = userDoc.collection("social_links").get().await()
       val statsSnap = userDoc.collection("social_stats").get().await()
+      val tasksSnap = userDoc.collection("stat_tasks").get().await()
 
       val batch = db.batch()
       linksSnap.documents.forEach { batch.delete(it.reference) }
       statsSnap.documents.forEach { batch.delete(it.reference) }
+      tasksSnap.documents.forEach { batch.delete(it.reference) }
       batch.commit().await()
       Result.success(Unit)
     } catch (e: CancellationException) {
@@ -399,14 +515,15 @@ class PersonaRepository(
   fun buildBackupJson(
     theme: PersonaThemeMode,
     links: List<SocialLink>,
-    stats: List<SocialStat>
+    stats: List<SocialStat>,
+    tasks: List<StatTask> = emptyList()
   ): String {
     val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
       timeZone = TimeZone.getTimeZone("UTC")
     }
     val root = JSONObject().apply {
       put("app", "PersonaTracker")
-      put("version", "5.0")
+      put("version", "5.1")
       put("exportDate", isoFormat.format(Date()))
       put("theme", theme.key)
 
@@ -435,14 +552,30 @@ class PersonaRepository(
           themeObj.put(
             def.name,
             JSONObject().apply {
-              put("rank", (st?.rankInt ?: 1).coerceIn(1, def.maxRank))
-              put("points", (st?.pointsInt ?: 0).coerceIn(0, def.pointsPerRank))
+              val r = (st?.rankInt ?: 1).coerceIn(1, def.maxRank)
+              put("rank", r)
+              put("points", (st?.pointsInt ?: 0).coerceIn(0, def.pointsNeededForRank(r)))
             }
           )
         }
         statsRoot.put(tMode.key, themeObj)
       }
       put("statsData", statsRoot)
+
+      val tasksArr = JSONArray()
+      tasks.forEach { task ->
+        tasksArr.put(
+          JSONObject().apply {
+            put("themeKey", task.themeKey)
+            put("title", task.title)
+            put("statNames", JSONArray(task.statNames))
+            put("pointsPerCompletion", task.pointsInt)
+            put("repeatable", task.repeatable)
+            put("completionCount", task.completionCountInt)
+          }
+        )
+      }
+      put("statTasks", tasksArr)
     }
     return root.toString(2)
   }
@@ -462,10 +595,12 @@ class PersonaRepository(
       val userDoc = db.collection("users").document(uid)
       val existingLinks = userDoc.collection("social_links").get().await()
       val existingStats = userDoc.collection("social_stats").get().await()
+      val existingTasks = userDoc.collection("stat_tasks").get().await()
 
       val batch = db.batch()
       existingLinks.documents.forEach { batch.delete(it.reference) }
       existingStats.documents.forEach { batch.delete(it.reference) }
+      existingTasks.documents.forEach { batch.delete(it.reference) }
 
       val userSnap = userDoc.get().await()
       if (userSnap.exists()) {
@@ -522,8 +657,13 @@ class PersonaRepository(
           val themeStats = statsObj.optJSONObject(tMode.key) ?: return@forEach
           SocialStatsCatalog.definitionsFor(tMode).forEach { def ->
             val statObj = themeStats.optJSONObject(def.name) ?: return@forEach
-            val r = statObj.optInt("rank", 1).coerceIn(1, def.maxRank).toLong()
-            val p = statObj.optInt("points", 0).coerceIn(0, def.pointsPerRank).toLong()
+            val rInt = statObj.optInt("rank", 1).coerceIn(1, def.maxRank)
+            val r = rInt.toLong()
+            val p = if (rInt >= def.maxRank) {
+              0L
+            } else {
+              statObj.optInt("points", 0).coerceIn(0, (def.pointsNeededForRank(rInt) - 1).coerceAtLeast(0)).toLong()
+            }
             val statId = "${tMode.key}_${def.name}"
             val statRef = userDoc.collection("social_stats").document(statId)
             batch.set(
@@ -540,6 +680,42 @@ class PersonaRepository(
             )
           }
         }
+      }
+
+      val tasksArray = root.optJSONArray("statTasks") ?: JSONArray()
+      for (i in 0 until tasksArray.length()) {
+        val obj = tasksArray.optJSONObject(i) ?: continue
+        val tTheme = PersonaThemeMode.fromKey(obj.optString("themeKey", importedTheme.key))
+        val title = obj.optString("title", "").trim().take(60)
+        if (title.isEmpty()) continue
+        val validNames = SocialStatsCatalog.definitionsFor(tTheme).map { it.name }.toSet()
+        val statJsonArr = obj.optJSONArray("statNames") ?: JSONArray()
+        val cleanStats = buildList {
+          for (j in 0 until statJsonArr.length()) {
+            val s = statJsonArr.optString(j, "").trim()
+            if (s in validNames && s !in this) add(s)
+          }
+        }.take(5)
+        if (cleanStats.isEmpty()) continue
+        val pts = obj.optInt("pointsPerCompletion", 1).coerceIn(1, 3).toLong()
+        val rep = obj.optBoolean("repeatable", true)
+        val count = obj.optInt("completionCount", 0).coerceIn(0, 100000).toLong()
+
+        val taskDoc = userDoc.collection("stat_tasks").document()
+        batch.set(
+          taskDoc,
+          mapOf(
+            "userId" to uid,
+            "themeKey" to tTheme.key,
+            "title" to title,
+            "statNames" to cleanStats,
+            "pointsPerCompletion" to pts,
+            "repeatable" to rep,
+            "completionCount" to count,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+          )
+        )
       }
 
       batch.commit().await()

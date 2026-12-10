@@ -80,7 +80,31 @@ service cloud.firestore {
              data.rank <= 6 &&
              data.points is int &&
              data.points >= 0 &&
-             data.points <= 5 &&
+             data.points <= 250 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidStatTask(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.themeKey is string &&
+             isValidTheme(data.themeKey) &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 60 &&
+             data.statNames is list &&
+             data.statNames.size() >= 1 &&
+             data.statNames.size() <= 5 &&
+             data.pointsPerCompletion is int &&
+             data.pointsPerCompletion >= 1 &&
+             data.pointsPerCompletion <= 3 &&
+             data.repeatable is bool &&
+             data.completionCount is int &&
+             data.completionCount >= 0 &&
+             data.completionCount <= 100000 &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -150,6 +174,30 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'points', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(statId);
+      }
+
+      match /stat_tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         incoming().keys().hasAll(['userId', 'themeKey', 'title', 'statNames', 'pointsPerCompletion', 'repeatable', 'completionCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'themeKey', 'title', 'statNames', 'pointsPerCompletion', 'repeatable', 'completionCount', 'createdAt', 'updatedAt']) &&
+                         isValidStatTask(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         isValidStatTask(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().themeKey == existing().themeKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['completionCount', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'statNames', 'pointsPerCompletion', 'repeatable', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(taskId);
       }
     }
   }

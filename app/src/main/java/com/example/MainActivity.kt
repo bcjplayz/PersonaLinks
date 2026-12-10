@@ -64,6 +64,7 @@ import com.example.data.signOutUser
 import com.example.model.MainTab
 import com.example.model.SocialLink
 import com.example.ui.components.AddEditBondDialog
+import com.example.ui.components.AddStatTaskDialog
 import com.example.ui.components.CompanionDossierOverlay
 import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.ContractAwakeningOverlay
@@ -175,6 +176,8 @@ fun SLinkMainApp(
   val linksState by viewModel.socialLinksState.collectAsStateWithLifecycle()
   val filteredLinks by viewModel.filteredLinks.collectAsStateWithLifecycle()
   val statsMap by viewModel.activeThemeStats.collectAsStateWithLifecycle()
+  val statTasks by viewModel.activeThemeTasks.collectAsStateWithLifecycle()
+  val activeStatPulse by viewModel.lastStatPulse.collectAsStateWithLifecycle()
   val activeDetailLink by viewModel.activeDetailLink.collectAsStateWithLifecycle()
   val contractCeremony by viewModel.contractCeremony.collectAsStateWithLifecycle()
   val rankUpCelebration by viewModel.rankUpCelebration.collectAsStateWithLifecycle()
@@ -203,6 +206,7 @@ fun SLinkMainApp(
   }
 
   var bondDialogVisible by remember { mutableStateOf(false) }
+  var statTaskDialogVisible by remember { mutableStateOf(false) }
   var editingBond by remember { mutableStateOf<SocialLink?>(null) }
   var confirmResetVisible by remember { mutableStateOf(false) }
   var confirmSeverBond by remember { mutableStateOf<SocialLink?>(null) }
@@ -210,6 +214,33 @@ fun SLinkMainApp(
   val particles = remember { mutableStateListOf<NoteParticle>() }
   var particleIdCounter by remember { mutableLongStateOf(0L) }
   val noteSymbols = remember { listOf("♪", "♫", "♬", "♩") }
+  fun spawnNoteBurst(origin: androidx.compose.ui.geometry.Offset, count: Int) {
+    val safeCount = count.coerceIn(1, 3)
+    val drifts = when (safeCount) {
+      1 -> listOf(0f)
+      2 -> listOf(-26f, 26f)
+      else -> listOf(-42f, 0f, 42f)
+    }
+    drifts.forEachIndexed { idx, drift ->
+      particleIdCounter += 1L
+      val sym = noteSymbols[(particleIdCounter % noteSymbols.size).toInt()]
+      val noteColor = when (themeMode) {
+        com.example.model.PersonaThemeMode.P3 -> if (idx % 2 == 0) Color.White else Color(0xFF47DBFF)
+        com.example.model.PersonaThemeMode.P4 -> if (idx % 2 == 0) Color(0xFF1C1611) else Color(0xFFFF8F00)
+        com.example.model.PersonaThemeMode.P5 -> if (idx % 2 == 0) Color(0xFFFFD600) else Color(0xFFFF1A24)
+      }
+      particles.add(
+        NoteParticle(
+          id = particleIdCounter,
+          symbol = sym,
+          origin = origin,
+          driftX = drift,
+          delayMs = idx * 75L,
+          tintOverride = noteColor
+        )
+      )
+    }
+  }
 
   val audioPickerLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocument()
@@ -303,11 +334,22 @@ fun SLinkMainApp(
             MainTab.STATS -> SocialStatsScreen(
               themeMode = themeMode,
               statsMap = statsMap,
-              onTrainStat = { def, cur, origin ->
-                particleIdCounter += 1L
-                val sym = noteSymbols[(particleIdCounter % noteSymbols.size).toInt()]
-                particles.add(NoteParticle(id = particleIdCounter, symbol = sym, origin = origin))
-                viewModel.trainStat(def, cur)
+              statTasks = statTasks,
+              activePulse = activeStatPulse,
+              onTrainStat = { def, cur, delta, origin ->
+                spawnNoteBurst(origin, delta)
+                viewModel.trainStat(def, cur, delta)
+              },
+              onAddTaskClick = {
+                viewModel.playMenuOpen()
+                statTaskDialogVisible = true
+              },
+              onCompleteTask = { task, origin ->
+                spawnNoteBurst(origin, task.pointsInt)
+                viewModel.completeStatTask(task)
+              },
+              onDeleteTask = { taskId ->
+                viewModel.deleteStatTask(taskId)
               }
             )
 
@@ -451,6 +493,21 @@ fun SLinkMainApp(
             } else {
               viewModel.updateBond(currentEdit, name, role, arcana, rank, desc)
             }
+          }
+        )
+      }
+
+      // Add Quick Stat Task Dialog
+      if (statTaskDialogVisible) {
+        AddStatTaskDialog(
+          themeMode = themeMode,
+          onDismiss = {
+            viewModel.playMenuClose()
+            statTaskDialogVisible = false
+          },
+          onSubmit = { title, statNames, points, isRepeatable ->
+            statTaskDialogVisible = false
+            viewModel.createStatTask(title, statNames, points, isRepeatable)
           }
         )
       }

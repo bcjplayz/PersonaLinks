@@ -81,31 +81,76 @@ val ARCANAS: List<ArcanaDefinition> = listOf(
 data class StatDefinition(
   val name: String,
   val maxRank: Int,
-  val pointsPerRank: Int,
+  val rankPointThresholds: List<Int>,
   val titles: List<String>
-)
+) {
+  fun pointsNeededForRank(rank: Int): Int {
+    if (rankPointThresholds.size < 2) return 1
+    val idx = (rank - 1).coerceIn(0, rankPointThresholds.size - 2)
+    return (rankPointThresholds[idx + 1] - rankPointThresholds[idx]).coerceAtLeast(1)
+  }
+
+  val maxTotalPoints: Int
+    get() = rankPointThresholds.lastOrNull() ?: 0
+
+  fun totalPointsAt(rank: Int, stepPoints: Int): Int {
+    val clampedRank = rank.coerceIn(1, maxRank)
+    if (clampedRank >= maxRank) return maxTotalPoints
+    val base = rankPointThresholds.getOrElse(clampedRank - 1) { 0 }
+    val stepLimit = pointsNeededForRank(clampedRank)
+    return (base + stepPoints.coerceIn(0, stepLimit)).coerceAtMost(maxTotalPoints)
+  }
+
+  fun totalPointsNeededForNextRank(rank: Int): Int {
+    val clampedRank = rank.coerceIn(1, maxRank)
+    return if (clampedRank >= maxRank) {
+      maxTotalPoints
+    } else {
+      rankPointThresholds.getOrElse(clampedRank) { maxTotalPoints }
+    }
+  }
+}
 
 object SocialStatsCatalog {
+  // Exact Persona 3 Reload total points needed by rank:
+  // Courage: 15 -> 30 -> 45 -> 60 -> 80
+  // Charm:   15 -> 30 -> 45 -> 70 -> 100
+  // Academics: 20 -> 55 -> 100 -> 155 -> 230
   val p3Stats = listOf(
-    StatDefinition("Courage", 6, 4, listOf("Timid", "Ordinary", "Determined", "Tough", "Fearless", "Badass")),
-    StatDefinition("Charm", 6, 4, listOf("Plain", "Unpolished", "Confident", "Smooth", "Popular", "Charismatic")),
-    StatDefinition("Academics", 6, 4, listOf("Slacker", "Average", "Above Average", "Smart", "Intelligent", "Genius"))
+    StatDefinition(
+      name = "Courage",
+      maxRank = 6,
+      rankPointThresholds = listOf(0, 15, 30, 45, 60, 80),
+      titles = listOf("Timid", "Ordinary", "Determined", "Tough", "Fearless", "Badass")
+    ),
+    StatDefinition(
+      name = "Charm",
+      maxRank = 6,
+      rankPointThresholds = listOf(0, 15, 30, 45, 70, 100),
+      titles = listOf("Plain", "Unpolished", "Confident", "Smooth", "Popular", "Charismatic")
+    ),
+    StatDefinition(
+      name = "Academics",
+      maxRank = 6,
+      rankPointThresholds = listOf(0, 20, 55, 100, 155, 230),
+      titles = listOf("Slacker", "Average", "Above Average", "Smart", "Intelligent", "Genius")
+    )
   )
 
   val p4Stats = listOf(
-    StatDefinition("Courage", 5, 3, listOf("Average", "Reliable", "Brave", "Daring", "Heroic")),
-    StatDefinition("Diligence", 5, 3, listOf("Callow", "Persistent", "Strong", "Thorough", "Rock Solid")),
-    StatDefinition("Understanding", 5, 3, listOf("Basic", "Kindly", "Generous", "Motherly", "Saintly")),
-    StatDefinition("Expression", 5, 3, listOf("Rough", "Eloquent", "Persuasive", "Touching", "Enthralling")),
-    StatDefinition("Knowledge", 5, 3, listOf("Aware", "Informed", "Expert", "Professor", "Sage"))
+    StatDefinition("Courage", 5, listOf(0, 15, 40, 80, 140), listOf("Average", "Reliable", "Brave", "Daring", "Heroic")),
+    StatDefinition("Diligence", 5, listOf(0, 15, 40, 80, 130), listOf("Callow", "Persistent", "Strong", "Thorough", "Rock Solid")),
+    StatDefinition("Understanding", 5, listOf(0, 15, 40, 80, 140), listOf("Basic", "Kindly", "Generous", "Motherly", "Saintly")),
+    StatDefinition("Expression", 5, listOf(0, 15, 35, 70, 120), listOf("Rough", "Eloquent", "Persuasive", "Touching", "Enthralling")),
+    StatDefinition("Knowledge", 5, listOf(0, 20, 60, 120, 200), listOf("Aware", "Informed", "Expert", "Professor", "Sage"))
   )
 
   val p5Stats = listOf(
-    StatDefinition("Knowledge", 5, 3, listOf("Oblivious", "Broad", "Scholarly", "Encyclopedic", "Erudite")),
-    StatDefinition("Guts", 5, 3, listOf("Milquetoast", "Bold", "Staunch", "Dauntless", "Lionhearted")),
-    StatDefinition("Proficiency", 5, 3, listOf("Bumbling", "Decent", "Skilled", "Masterful", "Transcendent")),
-    StatDefinition("Kindness", 5, 3, listOf("Inoffensive", "Considerate", "Empathetic", "Affectionate", "Angelic")),
-    StatDefinition("Charm", 5, 3, listOf("Existent", "Interesting", "Memorable", "Stunning", "Debonair"))
+    StatDefinition("Knowledge", 5, listOf(0, 20, 60, 120, 200), listOf("Oblivious", "Broad", "Scholarly", "Encyclopedic", "Erudite")),
+    StatDefinition("Guts", 5, listOf(0, 15, 40, 80, 130), listOf("Milquetoast", "Bold", "Staunch", "Dauntless", "Lionhearted")),
+    StatDefinition("Proficiency", 5, listOf(0, 15, 40, 80, 130), listOf("Bumbling", "Decent", "Skilled", "Masterful", "Transcendent")),
+    StatDefinition("Kindness", 5, listOf(0, 15, 40, 80, 135), listOf("Inoffensive", "Considerate", "Empathetic", "Affectionate", "Angelic")),
+    StatDefinition("Charm", 5, listOf(0, 15, 40, 80, 135), listOf("Existent", "Interesting", "Memorable", "Stunning", "Debonair"))
   )
 
   fun definitionsFor(theme: PersonaThemeMode): List<StatDefinition> = when (theme) {
@@ -164,6 +209,31 @@ data class SocialStat(
   val rankInt: Int get() = rank.toInt().coerceAtLeast(1)
   val pointsInt: Int get() = points.toInt().coerceAtLeast(0)
 }
+
+@Keep
+@IgnoreExtraProperties
+data class StatTask(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val themeKey: String = "p3",
+  val title: String = "",
+  val statNames: List<String> = emptyList(),
+  val pointsPerCompletion: Long = 1L,
+  val repeatable: Boolean = true,
+  val completionCount: Long = 0L,
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+  val pointsInt: Int get() = pointsPerCompletion.toInt().coerceIn(1, 3)
+  val completionCountInt: Int get() = completionCount.toInt().coerceAtLeast(0)
+}
+
+data class StatPulseEffect(
+  val token: Long,
+  val statNames: Set<String>,
+  val pointsAdded: Int,
+  val leveledUp: Boolean
+)
 
 sealed interface UiState<out T> {
   data object Loading : UiState<Nothing>

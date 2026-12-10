@@ -17,15 +17,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 data class NoteParticle(
   val id: Long,
   val symbol: String,
-  val origin: Offset
+  val origin: Offset,
+  val driftX: Float = 0f,
+  val delayMs: Long = 0L,
+  val tintOverride: Color? = null
 )
 
 @Composable
@@ -39,7 +44,7 @@ fun MusicNoteParticlesLayer(
     particles.forEach { particle ->
       FloatingNoteItem(
         particle = particle,
-        accentColor = accentColor,
+        accentColor = particle.tintOverride ?: accentColor,
         onFinished = { onParticleExpired(particle.id) }
       )
     }
@@ -53,41 +58,52 @@ private fun FloatingNoteItem(
   onFinished: () -> Unit
 ) {
   val yOffset = remember(particle.id) { Animatable(0f) }
-  val alphaAnim = remember(particle.id) { Animatable(1f) }
-  val scaleAnim = remember(particle.id) { Animatable(0.85f) }
+  val xOffset = remember(particle.id) { Animatable(0f) }
+  val alphaAnim = remember(particle.id) { Animatable(if (particle.delayMs > 0L) 0f else 1f) }
+  val scaleAnim = remember(particle.id) { Animatable(0.75f) }
 
   LaunchedEffect(particle.id) {
+    if (particle.delayMs > 0L) {
+      delay(particle.delayMs)
+    }
+    alphaAnim.snapTo(1f)
     val job1 = launch {
-      yOffset.animateTo(-180f, animationSpec = tween(1150, easing = FastOutSlowInEasing))
+      yOffset.animateTo(-210f, animationSpec = tween(1150, easing = FastOutSlowInEasing))
     }
     val job2 = launch {
-      alphaAnim.animateTo(0f, animationSpec = tween(1150))
+      xOffset.animateTo(particle.driftX, animationSpec = tween(1150, easing = FastOutSlowInEasing))
     }
     val job3 = launch {
-      scaleAnim.animateTo(1.45f, animationSpec = tween(1150))
+      delay(220L)
+      alphaAnim.animateTo(0f, animationSpec = tween(930))
+    }
+    val job4 = launch {
+      scaleAnim.animateTo(1.5f, animationSpec = tween(1150, easing = FastOutSlowInEasing))
     }
     job1.join()
     job2.join()
     job3.join()
+    job4.join()
     onFinished()
   }
 
   Text(
     text = particle.symbol,
     style = TextStyle(
-      fontSize = 28.sp,
+      fontSize = 30.sp,
+      fontWeight = FontWeight.Bold,
       color = accentColor,
       shadow = Shadow(
-        color = accentColor,
-        offset = Offset.Zero,
-        blurRadius = 18f
+        color = Color.Black.copy(alpha = 0.65f),
+        offset = Offset(2f, 2f),
+        blurRadius = 10f
       )
     ),
     modifier = Modifier
       .offset {
         IntOffset(
-          x = (particle.origin.x - 24f).roundToInt(),
-          y = (particle.origin.y + yOffset.value - 36f).roundToInt()
+          x = (particle.origin.x + xOffset.value - 24f).roundToInt(),
+          y = (particle.origin.y + yOffset.value - 42f).roundToInt()
         )
       }
       .alpha(alphaAnim.value)

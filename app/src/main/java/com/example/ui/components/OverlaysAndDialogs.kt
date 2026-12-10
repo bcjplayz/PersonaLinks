@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +52,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -104,6 +108,7 @@ import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
+import com.example.model.SocialStatsCatalog
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.InstrumentSerifFontFamily
 import com.example.ui.theme.LocalPersonaPalette
@@ -758,20 +763,96 @@ fun ContractAwakeningOverlay(
     label = "mist_phase"
   )
 
-  var visibleLines by remember(ceremony) { mutableIntStateOf(0) }
+  var visiblePhase by remember(ceremony) { mutableIntStateOf(0) }
   LaunchedEffect(ceremony) {
-    visibleLines = 0
-    delay(160)
-    visibleLines = 1
-    delay(750)
-    visibleLines = 2
-    delay(850)
-    visibleLines = 3
-    if (isMaxRank) {
-      delay(850)
-      visibleLines = 4
+    visiblePhase = 0
+    if (!isMaxRank) {
+      if (ceremony.hasVoice) {
+        // Synchronized to Elizabeth's ~16s New Bond narration (new_0..new_21.mp3)
+        delay(180L)
+        visiblePhase = 1 // "I am thou ..."
+        delay(1970L)
+        visiblePhase = 2 // "Thou art I..."
+        delay(2350L)
+        visiblePhase = 3 // "Thou hast established a new bond..."
+        delay(4250L)
+        visiblePhase = 4 // "Thou shalt have our blessing when thou choosest"
+        delay(3200L)
+        visiblePhase = 5 // "to create a Persona of the <Arcana> Arcana..."
+      } else {
+        delay(200L)
+        visiblePhase = 1
+        delay(1300L)
+        visiblePhase = 2
+        delay(1700L)
+        visiblePhase = 3
+        delay(1900L)
+        visiblePhase = 4
+        delay(1800L)
+        visiblePhase = 5
+      }
+    } else {
+      if (ceremony.hasVoice) {
+        // Synchronized to Elizabeth's ~26s Rank 10 Max narration (max_1..max_21.mp3)
+        delay(350L)
+        visiblePhase = 1 // "I am thou ..."
+        delay(1400L)
+        visiblePhase = 2 // "Thou art I..."
+        delay(1850L)
+        visiblePhase = 3 // "The bond thou hast nurtured hath finally matured."
+        delay(5650L)
+        visiblePhase = 4 // "The innermost power of the <Arcana> Arcana hath been set free."
+        delay(7950L)
+        visiblePhase = 5 // "We now bestow upon thee..."
+        delay(4550L)
+        visiblePhase = 6 // "The ultimate form of the <Arcana> within thy self..."
+      } else {
+        delay(250L)
+        visiblePhase = 1
+        delay(1300L)
+        visiblePhase = 2
+        delay(1700L)
+        visiblePhase = 3
+        delay(2100L)
+        visiblePhase = 4
+        delay(1900L)
+        visiblePhase = 5
+        delay(1900L)
+        visiblePhase = 6
+      }
     }
   }
+
+  val p1Alpha by animateFloatAsState(
+    targetValue = if (visiblePhase >= 1) 1f else 0f,
+    animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+    label = "ceremony_p1"
+  )
+  val p2Alpha by animateFloatAsState(
+    targetValue = if (visiblePhase >= 2) 1f else 0f,
+    animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+    label = "ceremony_p2"
+  )
+  val p3Alpha by animateFloatAsState(
+    targetValue = if (visiblePhase >= 3) 1f else 0f,
+    animationSpec = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+    label = "ceremony_p3"
+  )
+  val p4Alpha by animateFloatAsState(
+    targetValue = if (visiblePhase >= 4) 1f else 0f,
+    animationSpec = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+    label = "ceremony_p4"
+  )
+  val p5Alpha by animateFloatAsState(
+    targetValue = if (visiblePhase >= 5) 1f else 0f,
+    animationSpec = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+    label = "ceremony_p5"
+  )
+  val p6Alpha by animateFloatAsState(
+    targetValue = if (visiblePhase >= 6) 1f else 0f,
+    animationSpec = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+    label = "ceremony_p6"
+  )
 
   BoxWithConstraints(
     modifier = Modifier
@@ -843,7 +924,7 @@ fun ContractAwakeningOverlay(
       }
     }
 
-    // Staggered full-screen Velvet Room poetry (matching Image 1 & Image 3)
+    // Phrase-synchronized full-screen Velvet Room poetry (matching Elizabeth's speech cadence)
     Box(
       modifier = Modifier
         .fillMaxSize()
@@ -859,124 +940,137 @@ fun ContractAwakeningOverlay(
           .widthIn(max = 680.dp),
         verticalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 18.dp)
       ) {
-        AnimatedVisibility(visible = visibleLines >= 1, enter = fadeIn(tween(550))) {
+        Text(
+          text = buildP3PoetryLine(
+            PoetrySegment("I", lgSize, p1Alpha),
+            PoetrySegment(" am thou ...   ", smSize, p1Alpha),
+            PoetrySegment("Thou", mdSize, p2Alpha),
+            PoetrySegment(" art ", smSize, p2Alpha),
+            PoetrySegment("I", mdSize, p2Alpha),
+            PoetrySegment("...", smSize, p2Alpha)
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = if (isLandscape) 42.dp else 4.dp)
+            .graphicsLayer {
+              translationY = (1f - p1Alpha) * 8f
+            }
+        )
+
+        if (!isMaxRank) {
+          // New Social Link Established
           Text(
             text = buildP3PoetryLine(
-              PoetrySegment("I", lgSize),
-              PoetrySegment(" am thou ...   ", smSize),
-              PoetrySegment("Thou", mdSize),
-              PoetrySegment(" art ", smSize),
-              PoetrySegment("I", mdSize),
-              PoetrySegment("...", smSize)
+              PoetrySegment("Thou", mdSize, p3Alpha),
+              PoetrySegment(" hast established a ", smSize, p3Alpha),
+              PoetrySegment("new bond", mdSize, p3Alpha),
+              PoetrySegment("...", smSize, p3Alpha)
             ),
             modifier = Modifier
               .fillMaxWidth()
-              .padding(start = if (isLandscape) 42.dp else 4.dp)
+              .padding(start = if (isLandscape) 170.dp else 36.dp)
+              .graphicsLayer {
+                translationY = (1f - p3Alpha) * 8f
+              }
           )
-        }
 
-        if (!isMaxRank) {
-          // Image 1: New Social Link Established
-          AnimatedVisibility(visible = visibleLines >= 2, enter = fadeIn(tween(600))) {
+          Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 18.dp)) {
             Text(
               text = buildP3PoetryLine(
-                PoetrySegment("Thou", mdSize),
-                PoetrySegment(" hast established a ", smSize),
-                PoetrySegment("new bond", mdSize),
-                PoetrySegment("...", smSize)
+                PoetrySegment("Thou", mdSize, p4Alpha),
+                PoetrySegment(" shalt have our ", smSize, p4Alpha),
+                PoetrySegment("blessing", mdSize, p4Alpha),
+                PoetrySegment(" when ", smSize, p4Alpha),
+                PoetrySegment("thou", mdSize, p4Alpha),
+                PoetrySegment(" choosest", smSize, p4Alpha)
               ),
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = if (isLandscape) 170.dp else 36.dp)
+                .graphicsLayer {
+                  translationY = (1f - p4Alpha) * 8f
+                }
             )
-          }
-
-          AnimatedVisibility(visible = visibleLines >= 3, enter = fadeIn(tween(650))) {
-            Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 18.dp)) {
-              Text(
-                text = buildP3PoetryLine(
-                  PoetrySegment("Thou", mdSize),
-                  PoetrySegment(" shalt have our ", smSize),
-                  PoetrySegment("blessing", mdSize),
-                  PoetrySegment(" when ", smSize),
-                  PoetrySegment("thou", mdSize),
-                  PoetrySegment(" choosest", smSize)
-                ),
-                modifier = Modifier.fillMaxWidth()
-              )
-              Text(
-                text = buildP3PoetryLine(
-                  PoetrySegment("to create a ", smSize),
-                  PoetrySegment("Persona", mdSize),
-                  PoetrySegment(" of the ", smSize),
-                  PoetrySegment(arcanaName, lgSize),
-                  PoetrySegment(" Arcana...", smSize)
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(start = if (isLandscape) 156.dp else 32.dp)
-              )
-            }
+            Text(
+              text = buildP3PoetryLine(
+                PoetrySegment("to create a ", smSize, p5Alpha),
+                PoetrySegment("Persona", mdSize, p5Alpha),
+                PoetrySegment(" of the ", smSize, p5Alpha),
+                PoetrySegment(arcanaName, lgSize, p5Alpha),
+                PoetrySegment(" Arcana...", smSize, p5Alpha)
+              ),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = if (isLandscape) 156.dp else 32.dp)
+                .graphicsLayer {
+                  translationY = (1f - p5Alpha) * 8f
+                }
+            )
           }
         } else {
-          // Image 3: Rank 10 Maxed Awakening
-          AnimatedVisibility(visible = visibleLines >= 2, enter = fadeIn(tween(600))) {
-            Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 14.dp)) {
-              Text(
-                text = buildP3PoetryLine(
-                  PoetrySegment("The ", smSize),
-                  PoetrySegment("bond", mdSize),
-                  PoetrySegment(" thou hast ", smSize),
-                  PoetrySegment("nurtured", mdSize),
-                  PoetrySegment(" hath ", smSize),
-                  PoetrySegment("finally", mdSize),
-                  PoetrySegment(" matured.", smSize)
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(start = if (isLandscape) 118.dp else 24.dp)
-              )
-              Text(
-                text = buildP3PoetryLine(
-                  PoetrySegment("The innermost ", smSize),
-                  PoetrySegment("power", mdSize),
-                  PoetrySegment(" of the ", smSize),
-                  PoetrySegment(arcanaName, lgSize),
-                  PoetrySegment(" Arcana hath been set free.", smSize)
-                ),
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(start = if (isLandscape) 104.dp else 20.dp)
-              )
-            }
-          }
-
-          AnimatedVisibility(visible = visibleLines >= 3, enter = fadeIn(tween(650))) {
+          // Rank 10 Maxed Awakening
+          Column(verticalArrangement = Arrangement.spacedBy(if (isLandscape) 10.dp else 14.dp)) {
             Text(
               text = buildP3PoetryLine(
-                PoetrySegment("We", mdSize),
-                PoetrySegment(" now bestow upon thee...", smSize)
+                PoetrySegment("The ", smSize, p3Alpha),
+                PoetrySegment("bond", mdSize, p3Alpha),
+                PoetrySegment(" thou hast ", smSize, p3Alpha),
+                PoetrySegment("nurtured", mdSize, p3Alpha),
+                PoetrySegment(" hath ", smSize, p3Alpha),
+                PoetrySegment("finally", mdSize, p3Alpha),
+                PoetrySegment(" matured.", smSize, p3Alpha)
               ),
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = if (isLandscape) 12.dp else 14.dp)
+                .padding(start = if (isLandscape) 118.dp else 24.dp)
+                .graphicsLayer {
+                  translationY = (1f - p3Alpha) * 8f
+                }
             )
-          }
-
-          AnimatedVisibility(visible = visibleLines >= 4, enter = fadeIn(tween(650))) {
             Text(
               text = buildP3PoetryLine(
-                PoetrySegment("The ", smSize),
-                PoetrySegment("ultimate form", mdSize),
-                PoetrySegment(" of the ", smSize),
-                PoetrySegment(arcanaName, lgSize),
-                PoetrySegment(" within thy self...", smSize)
+                PoetrySegment("The innermost ", smSize, p4Alpha),
+                PoetrySegment("power", mdSize, p4Alpha),
+                PoetrySegment(" of the ", smSize, p4Alpha),
+                PoetrySegment(arcanaName, lgSize, p4Alpha),
+                PoetrySegment(" Arcana hath been set free.", smSize, p4Alpha)
               ),
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = if (isLandscape) 94.dp else 20.dp)
+                .padding(start = if (isLandscape) 104.dp else 20.dp)
+                .graphicsLayer {
+                  translationY = (1f - p4Alpha) * 8f
+                }
             )
           }
+
+          Text(
+            text = buildP3PoetryLine(
+              PoetrySegment("We", mdSize, p5Alpha),
+              PoetrySegment(" now bestow upon thee...", smSize, p5Alpha)
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(top = if (isLandscape) 12.dp else 14.dp)
+              .graphicsLayer {
+                translationY = (1f - p5Alpha) * 8f
+              }
+          )
+
+          Text(
+            text = buildP3PoetryLine(
+              PoetrySegment("The ", smSize, p6Alpha),
+              PoetrySegment("ultimate form", mdSize, p6Alpha),
+              PoetrySegment(" of the ", smSize, p6Alpha),
+              PoetrySegment(arcanaName, lgSize, p6Alpha),
+              PoetrySegment(" within thy self...", smSize, p6Alpha)
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(start = if (isLandscape) 94.dp else 20.dp)
+              .graphicsLayer {
+                translationY = (1f - p6Alpha) * 8f
+              }
+          )
         }
       }
 
@@ -991,25 +1085,26 @@ fun ContractAwakeningOverlay(
 
 private data class PoetrySegment(
   val text: String,
-  val size: TextUnit
+  val size: TextUnit,
+  val alpha: Float = 1f
 )
 
 private fun buildP3PoetryLine(vararg parts: PoetrySegment): AnnotatedString {
-  val glowShadow = Shadow(
-    color = Color(0xCC021028),
-    offset = Offset(2f, 3f),
-    blurRadius = 10f
-  )
   return buildAnnotatedString {
     parts.forEach { segment ->
+      val a = segment.alpha.coerceIn(0f, 1f)
       withStyle(
         SpanStyle(
           fontFamily = InstrumentSerifFontFamily,
           fontWeight = FontWeight.Normal,
           fontSize = segment.size,
           letterSpacing = (-0.25).sp,
-          color = Color.White,
-          shadow = glowShadow
+          color = Color.White.copy(alpha = a),
+          shadow = Shadow(
+            color = Color(0xCC021028).copy(alpha = 0.8f * a),
+            offset = Offset(2f, 3f),
+            blurRadius = 10f
+          )
         )
       ) {
         append(segment.text)
@@ -2496,6 +2591,395 @@ fun PersonaToastBanner(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AddStatTaskDialog(
+  themeMode: PersonaThemeMode,
+  onDismiss: () -> Unit,
+  onSubmit: (title: String, statNames: List<String>, pointsPerCompletion: Int, repeatable: Boolean) -> Unit
+) {
+  val palette = LocalPersonaPalette.current
+  val availableDefs = remember(themeMode) { SocialStatsCatalog.definitionsFor(themeMode) }
+  var title by remember { mutableStateOf("") }
+  var selectedStats by remember(themeMode) {
+    mutableStateOf(listOfNotNull(availableDefs.firstOrNull()?.name))
+  }
+  var points by remember { mutableIntStateOf(2) }
+  var repeatable by remember { mutableStateOf(true) }
+  var statsMenuOpen by remember { mutableStateOf(false) }
+  var pointsMenuOpen by remember { mutableStateOf(false) }
+  var titleError by remember { mutableStateOf(false) }
+  var statsError by remember { mutableStateOf(false) }
+
+  val presets = remember(themeMode) {
+    val first = availableDefs.firstOrNull()?.name ?: "Courage"
+    val second = availableDefs.getOrNull(1)?.name ?: first
+    val third = availableDefs.lastOrNull()?.name ?: first
+    listOf(
+      Triple("Studying", listOf(third), 2),
+      Triple("Hung out with friends", listOf(second), 2),
+      Triple("Workout", listOf(first), 2),
+      Triple("Part-time job", listOf(first, second), 1)
+    )
+  }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth(0.92f)
+        .widthIn(max = 440.dp)
+        .clip(RoundedCornerShape(6.dp))
+        .background(palette.cardBackground)
+        .border(2.dp, palette.borderColor, RoundedCornerShape(6.dp))
+        .padding(16.dp)
+        .verticalScroll(rememberScrollState())
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "ADD QUICK TASK",
+          style = TextStyle(
+            fontFamily = AntonFontFamily,
+            fontSize = 22.sp,
+            color = palette.textMain
+          )
+        )
+        IconButton(onClick = onDismiss) {
+          Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = "Close dialog",
+            tint = palette.textMain
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(6.dp))
+
+      Text(
+        text = "Quick Presets",
+        style = MaterialTheme.typography.labelSmall.copy(color = palette.textMuted)
+      )
+      Spacer(modifier = Modifier.height(4.dp))
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        presets.forEach { (presetName, presetStats, presetPts) ->
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(3.dp))
+              .background(palette.inputBg)
+              .border(1.dp, palette.borderColor.copy(alpha = 0.65f), RoundedCornerShape(3.dp))
+              .clickable(role = Role.Button) {
+                title = presetName
+                selectedStats = presetStats
+                points = presetPts
+                titleError = false
+                statsError = false
+              }
+              .padding(horizontal = 9.dp, vertical = 5.dp)
+          ) {
+            Text(
+              text = presetName,
+              style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                color = palette.accentMain
+              )
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      Text(
+        text = "Task Name *",
+        style = MaterialTheme.typography.labelSmall.copy(color = palette.textMain)
+      )
+      Spacer(modifier = Modifier.height(4.dp))
+      OutlinedTextField(
+        value = title,
+        onValueChange = {
+          title = it.take(60)
+          titleError = false
+        },
+        isError = titleError,
+        singleLine = true,
+        placeholder = { Text("e.g. Studying, Hung out with friends", color = palette.textMuted) },
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedContainerColor = palette.inputBg,
+          unfocusedContainerColor = palette.inputBg,
+          focusedTextColor = palette.inputText,
+          unfocusedTextColor = palette.inputText,
+          focusedBorderColor = palette.accentMain,
+          unfocusedBorderColor = palette.borderColor
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("form_task_title")
+      )
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      Text(
+        text = "Stats Boosted (Select 1 or more) *",
+        style = MaterialTheme.typography.labelSmall.copy(
+          color = if (statsError) SeverDangerRed else palette.textMain
+        )
+      )
+      Spacer(modifier = Modifier.height(4.dp))
+      Box {
+        val summary = if (selectedStats.isEmpty()) {
+          "Select stat(s)..."
+        } else {
+          selectedStats.joinToString(", ")
+        }
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(palette.inputBg)
+            .border(
+              1.5.dp,
+              if (statsError) SeverDangerRed else palette.borderColor,
+              RoundedCornerShape(4.dp)
+            )
+            .clickable(role = Role.DropdownList) { statsMenuOpen = true }
+            .padding(horizontal = 12.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = summary,
+            color = if (selectedStats.isEmpty()) palette.textMuted else palette.inputText,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+          )
+          Icon(
+            imageVector = Icons.Default.ArrowDropDown,
+            contentDescription = "Select stats",
+            tint = palette.accentMain
+          )
+        }
+        DropdownMenu(
+          expanded = statsMenuOpen,
+          onDismissRequest = { statsMenuOpen = false }
+        ) {
+          availableDefs.forEach { def ->
+            val isChecked = def.name in selectedStats
+            DropdownMenuItem(
+              text = {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  Checkbox(
+                    checked = isChecked,
+                    onCheckedChange = null,
+                    colors = CheckboxDefaults.colors(
+                      checkedColor = palette.accentMain,
+                      checkmarkColor = palette.onAccent
+                    )
+                  )
+                  Text(
+                    text = def.name,
+                    fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Medium
+                  )
+                }
+              },
+              onClick = {
+                statsError = false
+                selectedStats = if (isChecked) {
+                  selectedStats.filterNot { it == def.name }
+                } else {
+                  selectedStats + def.name
+                }
+              }
+            )
+          }
+          DropdownMenuItem(
+            text = {
+              Text(
+                text = "Done Selecting",
+                fontWeight = FontWeight.ExtraBold,
+                color = palette.accentMain
+              )
+            },
+            onClick = { statsMenuOpen = false }
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      Text(
+        text = "Points Added Per Completion",
+        style = MaterialTheme.typography.labelSmall.copy(color = palette.textMain)
+      )
+      Spacer(modifier = Modifier.height(4.dp))
+      Box {
+        val ptsLabel = when (points) {
+          1 -> "+1 ♪ (Small)"
+          2 -> "+2 ♪♪ (Medium)"
+          else -> "+3 ♪♪♪ (Large)"
+        }
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(palette.inputBg)
+            .border(1.5.dp, palette.borderColor, RoundedCornerShape(4.dp))
+            .clickable(role = Role.DropdownList) { pointsMenuOpen = true }
+            .padding(horizontal = 12.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = ptsLabel,
+            color = palette.inputText,
+            fontWeight = FontWeight.Bold
+          )
+          Icon(
+            imageVector = Icons.Default.ArrowDropDown,
+            contentDescription = "Select points",
+            tint = palette.accentMain
+          )
+        }
+        DropdownMenu(
+          expanded = pointsMenuOpen,
+          onDismissRequest = { pointsMenuOpen = false }
+        ) {
+          listOf(
+            1 to "+1 ♪ (Small)",
+            2 to "+2 ♪♪ (Medium)",
+            3 to "+3 ♪♪♪ (Large)"
+          ).forEach { (valPts, label) ->
+            DropdownMenuItem(
+              text = { Text(label, fontWeight = FontWeight.Bold) },
+              onClick = {
+                points = valPts
+                pointsMenuOpen = false
+              }
+            )
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      Text(
+        text = "Task Type",
+        style = MaterialTheme.typography.labelSmall.copy(color = palette.textMain)
+      )
+      Spacer(modifier = Modifier.height(6.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        val repSelected = repeatable
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (repSelected) palette.accentMain else palette.inputBg)
+            .border(
+              1.5.dp,
+              if (repSelected) palette.borderColor else palette.borderColor.copy(alpha = 0.45f),
+              RoundedCornerShape(4.dp)
+            )
+            .clickable(role = Role.RadioButton) { repeatable = true }
+            .minimumInteractiveComponentSize()
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .testTag("btn_task_repeatable"),
+          contentAlignment = Alignment.Center
+        ) {
+          Text(
+            text = "REPEATABLE",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontSize = 14.sp,
+              letterSpacing = 0.6.sp,
+              color = if (repSelected) palette.onAccent else palette.textMuted
+            )
+          )
+        }
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (!repSelected) palette.accentMain else palette.inputBg)
+            .border(
+              1.5.dp,
+              if (!repSelected) palette.borderColor else palette.borderColor.copy(alpha = 0.45f),
+              RoundedCornerShape(4.dp)
+            )
+            .clickable(role = Role.RadioButton) { repeatable = false }
+            .minimumInteractiveComponentSize()
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .testTag("btn_task_oneoff"),
+          contentAlignment = Alignment.Center
+        ) {
+          Text(
+            text = "ONE-OFF",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontSize = 14.sp,
+              letterSpacing = 0.6.sp,
+              color = if (!repSelected) palette.onAccent else palette.textMuted
+            )
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(16.dp))
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+      ) {
+        DialogButton(
+          text = "CANCEL",
+          onClick = onDismiss,
+          backgroundColor = Color.Transparent,
+          textColor = palette.textMain,
+          borderColor = palette.borderColor,
+          testTag = "btn_cancel_task"
+        )
+        DialogButton(
+          text = "SAVE TASK",
+          onClick = {
+            val cleanTitle = title.trim()
+            if (cleanTitle.isEmpty()) {
+              titleError = true
+            } else if (selectedStats.isEmpty()) {
+              statsError = true
+            } else {
+              onSubmit(cleanTitle, selectedStats, points, repeatable)
+            }
+          },
+          backgroundColor = palette.accentMain,
+          textColor = palette.onAccent,
+          borderColor = palette.borderColor,
+          testTag = "btn_save_task"
+        )
+      }
     }
   }
 }

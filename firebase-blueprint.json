@@ -101,7 +101,7 @@
         },
         "points": {
           "type": "integer",
-          "description": "Current training points toward next rank (0 to 5)."
+          "description": "Current training points toward next rank (0 to 250)."
         },
         "createdAt": {
           "type": "string",
@@ -115,6 +115,54 @@
         }
       },
       "required": ["userId", "themeKey", "statName", "rank", "points", "createdAt", "updatedAt"]
+    },
+    "StatTask": {
+      "title": "StatTask",
+      "description": "A user-defined one-off or repeatable task for boosting Social Stats in one click.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this task."
+        },
+        "themeKey": {
+          "type": "string",
+          "enum": ["p3", "p4", "p5"],
+          "description": "Persona theme this stat task targets."
+        },
+        "title": {
+          "type": "string",
+          "description": "Task name (1-60 chars), e.g. Studying or Hung out with friends."
+        },
+        "statNames": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Target stat names boosted on completion (1-5 items)."
+        },
+        "pointsPerCompletion": {
+          "type": "integer",
+          "description": "Stat points added per completion (1, 2, or 3)."
+        },
+        "repeatable": {
+          "type": "boolean",
+          "description": "True for repeatable daily/routine tasks; false for one-off tasks."
+        },
+        "completionCount": {
+          "type": "integer",
+          "description": "Number of times this task has been completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "themeKey", "title", "statNames", "pointsPerCompletion", "repeatable", "completionCount", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -129,6 +177,10 @@
     "/users/{userId}/social_stats/{statId}": {
       "schema": { "$ref": "#/entities/SocialStat" },
       "description": "Per-user subcollection of Social Stat progression across P3/P4/P5 modes."
+    },
+    "/users/{userId}/stat_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/StatTask" },
+      "description": "Per-user subcollection of one-click one-off or repeatable stat training tasks."
     }
   }
 }

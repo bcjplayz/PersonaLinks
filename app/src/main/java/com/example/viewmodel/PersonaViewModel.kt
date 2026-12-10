@@ -12,7 +12,10 @@ import com.example.model.MainTab
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStat
+import com.example.model.SocialStatsCatalog
 import com.example.model.StatDefinition
+import com.example.model.StatPulseEffect
+import com.example.model.StatTask
 import com.example.model.UiState
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -45,6 +48,7 @@ data class RankUpCelebration(
 data class ContractCeremonyState(
   val arcana: String,
   val mode: ContractCeremonyMode,
+  val hasVoice: Boolean = true,
   val followUpRankUp: RankUpCelebration? = null,
   val pendingMemoryAfter: RankUpCelebration? = null
 )
@@ -91,6 +95,10 @@ class PersonaViewModel(
 
   private val _toastMessage = MutableStateFlow<String?>(null)
   val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+  private val _lastStatPulse = MutableStateFlow<StatPulseEffect?>(null)
+  val lastStatPulse: StateFlow<StatPulseEffect?> = _lastStatPulse.asStateFlow()
+  private var pulseCounter = 0L
 
   private val _hasCustomAudio = MutableStateFlow(soundEngine.hasCustomContractAudio())
   val hasCustomAudio: StateFlow<Boolean> = _hasCustomAudio.asStateFlow()
@@ -163,6 +171,33 @@ class PersonaViewModel(
     scope = viewModelScope,
     started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
     initialValue = emptyMap()
+  )
+
+  val statTasksRaw: StateFlow<List<StatTask>> = repository.observeStatTasks(currentUserId)
+    .catch { error ->
+      val firestoreError = generateSequence(error) { it.cause }
+        .filterIsInstance<FirebaseFirestoreException>()
+        .firstOrNull()
+      if (firestoreError == null && error is CancellationException) throw error
+      Log.w(TAG, "Error observing stat tasks", firestoreError ?: error)
+      emit(emptyList())
+    }
+    .stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+      initialValue = emptyList()
+    )
+
+  val activeThemeTasks: StateFlow<List<StatTask>> = combine(
+    themeMode,
+    statTasksRaw
+  ) { mode, tasks ->
+    tasks.filter { it.themeKey == mode.key }
+      .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+  }.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+    initialValue = emptyList()
   )
 
   val filteredLinks: StateFlow<List<SocialLink>> = combine(
@@ -294,10 +329,14 @@ class PersonaViewModel(
             soundEngine.startRankUp(10)
             _rankUpCelebration.value = celebration
           } else {
+            val hasVoice = soundEngine.sfxEnabled &&
+              (soundEngine.hasCustomContractAudio() ||
+                soundEngine.resolveVoiceAsset(arcana, false, soundEngine.romanceRouteEnabled) != null)
             soundEngine.playContractAwakening(arcana = arcana, isMaxRank = false)
             _contractCeremony.value = ContractCeremonyState(
               arcana = arcana,
               mode = ContractCeremonyMode.NEW_BOND,
+              hasVoice = hasVoice,
               followUpRankUp = celebration
             )
           }
@@ -442,6 +481,8 @@ class PersonaViewModel(
     soundEngine.playUiPress()
     if (enteringMax) {
       // Rank 10 Maxed Awakening hits only after hitting rank 10!
+      val hasVoice = soundEngine.sfxEnabled &&
+        soundEngine.resolveVoiceAsset(celebration.arcana, true, soundEngine.romanceRouteEnabled) != null
       soundEngine.playContractAwakening(
         arcana = celebration.arcana,
         isMaxRank = true
@@ -449,6 +490,7 @@ class PersonaViewModel(
       _contractCeremony.value = ContractCeremonyState(
         arcana = celebration.arcana,
         mode = ContractCeremonyMode.MAX_RANK_10,
+        hasVoice = hasVoice,
         pendingMemoryAfter = if (celebration.isInitialCreation) null else celebration
       )
     } else if (!celebration.isInitialCreation) {
@@ -483,20 +525,24 @@ class PersonaViewModel(
     _eventMemoryTarget.value = null
   }
 
-  fun trainStat(definition: StatDefinition, currentStat: SocialStat?) {
+  fun trainStat(definition: StatDefinition, currentStat: SocialStat?, pointsDelta: Int = 1) {
     val mode = themeMode.value
     val currentRank = (currentStat?.rankInt ?: 1).coerceIn(1, definition.maxRank)
     if (currentRank >= definition.maxRank) return
 
-    var nextPoints = (currentStat?.pointsInt ?: 0) + 1
-    var nextRank = currentRank
-    var leveledUp = false
+    val (nextRank, nextPoints, leveledUp) = computeStatProgression(
+      definition = definition,
+      currentStat = currentStat,
+      pointsDelta = pointsDelta
+    )
 
-    if (nextPoints >= definition.pointsPerRank) {
-      nextPoints = 0
-      nextRank = (currentRank + 1).coerceAtMost(definition.maxRank)
-      leveledUp = true
-    }
+    pulseCounter += 1L
+    _lastStatPulse.value = StatPulseEffect(
+      token = pulseCounter,
+      statNames = setOf(definition.name),
+      pointsAdded = pointsDelta.coerceIn(1, 10),
+      leveledUp = leveledUp
+    )
 
     soundEngine.playStatTrain(
       leveledUp = leveledUp,
@@ -519,12 +565,159 @@ class PersonaViewModel(
     }
   }
 
+  fun createStatTask(
+    title: String,
+    statNames: List<String>,
+    pointsPerCompletion: Int,
+    repeatable: Boolean
+  ) {
+    val mode = themeMode.value
+    soundEngine.playUiPress()
+    viewModelScope.launch {
+      repository.addStatTask(
+        userId = currentUserId,
+        theme = mode,
+        title = title,
+        statNames = statNames,
+        pointsPerCompletion = pointsPerCompletion,
+        repeatable = repeatable
+      ).onSuccess {
+        showToast("TASK REGISTERED")
+      }.onFailure {
+        showToast(it.localizedMessage ?: "Failed to create stat task")
+      }
+    }
+  }
+
+  fun completeStatTask(task: StatTask) {
+    val mode = themeMode.value
+    val defs = SocialStatsCatalog.definitionsFor(mode)
+    val currentStats = activeThemeStats.value
+    val points = task.pointsInt
+    val targets = defs.filter { it.name in task.statNames }
+    if (targets.isEmpty()) return
+
+    var anyLeveledUp = false
+    var anyMaxed = false
+    var anyAdded = false
+    val leveledNames = mutableListOf<String>()
+    val boostedNames = mutableSetOf<String>()
+
+    val updates = targets.mapNotNull { def ->
+      val existing = currentStats[def.name]
+      val currentRank = (existing?.rankInt ?: 1).coerceIn(1, def.maxRank)
+      if (currentRank >= def.maxRank) {
+        null
+      } else {
+        anyAdded = true
+        boostedNames.add(def.name)
+        val (nextRank, nextPoints, leveledUp) = computeStatProgression(def, existing, points)
+        if (leveledUp) {
+          anyLeveledUp = true
+          leveledNames.add(def.name.uppercase())
+          if (nextRank >= def.maxRank) anyMaxed = true
+        }
+        Triple(def.name, nextRank, nextPoints)
+      }
+    }
+
+    if (boostedNames.isEmpty()) {
+      // Still pulse the targeted stats visually even if already maxed
+      boostedNames.addAll(targets.map { it.name })
+    }
+
+    pulseCounter += 1L
+    _lastStatPulse.value = StatPulseEffect(
+      token = pulseCounter,
+      statNames = boostedNames,
+      pointsAdded = points,
+      leveledUp = anyLeveledUp
+    )
+
+    if (anyAdded) {
+      soundEngine.playStatTrain(leveledUp = anyLeveledUp, isNowMax = anyMaxed)
+    } else {
+      soundEngine.playUiPress()
+    }
+
+    when {
+      leveledNames.isNotEmpty() -> showToast("${leveledNames.joinToString(" & ")} LEVEL UP!")
+      !task.repeatable -> showToast("ONE-OFF COMPLETED (+$points)")
+      anyAdded -> showToast("${task.title.uppercase()} (+$points)")
+      else -> showToast("STATS ALREADY MAXED")
+    }
+
+    viewModelScope.launch {
+      updates.forEach { (statName, nextRank, nextPoints) ->
+        repository.upsertSocialStat(
+          userId = currentUserId,
+          theme = mode,
+          statName = statName,
+          rank = nextRank,
+          points = nextPoints
+        )
+      }
+      if (task.repeatable) {
+        repository.incrementStatTaskCompletion(
+          userId = currentUserId,
+          taskId = task.id,
+          nextCount = (task.completionCount + 1L).coerceAtMost(100000L)
+        )
+      } else {
+        repository.deleteStatTask(currentUserId, task.id)
+      }
+    }
+  }
+
+  fun deleteStatTask(taskId: String) {
+    soundEngine.playUiBack()
+    viewModelScope.launch {
+      repository.deleteStatTask(currentUserId, taskId)
+        .onFailure {
+          showToast(it.localizedMessage ?: "Failed to delete task")
+        }
+    }
+  }
+
+  private fun computeStatProgression(
+    definition: StatDefinition,
+    currentStat: SocialStat?,
+    pointsDelta: Int
+  ): Triple<Int, Int, Boolean> {
+    val currentRank = (currentStat?.rankInt ?: 1).coerceIn(1, definition.maxRank)
+    if (currentRank >= definition.maxRank) return Triple(definition.maxRank, 0, false)
+
+    var nextPoints = (currentStat?.pointsInt ?: 0).coerceAtLeast(0) + pointsDelta.coerceIn(1, 10)
+    var nextRank = currentRank
+    var leveledUp = false
+
+    while (nextRank < definition.maxRank) {
+      val needed = definition.pointsNeededForRank(nextRank)
+      if (nextPoints >= needed) {
+        nextPoints -= needed
+        nextRank = (nextRank + 1).coerceAtMost(definition.maxRank)
+        leveledUp = true
+      } else {
+        break
+      }
+    }
+    if (nextRank >= definition.maxRank) {
+      nextRank = definition.maxRank
+      nextPoints = 0
+    }
+    return Triple(nextRank, nextPoints, leveledUp)
+  }
+
   fun playContractVow(arcana: String, isMaxRank: Boolean = false) {
+    val hasVoice = soundEngine.sfxEnabled &&
+      ((!isMaxRank && soundEngine.hasCustomContractAudio()) ||
+        soundEngine.resolveVoiceAsset(arcana, isMaxRank, soundEngine.romanceRouteEnabled) != null)
     soundEngine.playUiPress()
     soundEngine.playContractAwakening(arcana = arcana, isMaxRank = isMaxRank)
     _contractCeremony.value = ContractCeremonyState(
       arcana = arcana,
-      mode = if (isMaxRank) ContractCeremonyMode.MAX_RANK_10 else ContractCeremonyMode.NEW_BOND
+      mode = if (isMaxRank) ContractCeremonyMode.MAX_RANK_10 else ContractCeremonyMode.NEW_BOND,
+      hasVoice = hasVoice
     )
   }
 
@@ -612,7 +805,7 @@ class PersonaViewModel(
 
   fun buildBackupJson(): String {
     val links = (socialLinksState.value as? UiState.Success)?.data ?: emptyList()
-    return repository.buildBackupJson(themeMode.value, links, socialStatsRaw.value)
+    return repository.buildBackupJson(themeMode.value, links, socialStatsRaw.value, statTasksRaw.value)
   }
 
   fun importBackupJson(jsonText: String) {

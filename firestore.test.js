@@ -250,8 +250,25 @@ test("Owner can manage user settings and social_stats with strict bounds", async
   await assertSucceeds(
     statRef.update({
       rank: 2,
-      points: 1,
+      points: 14,
       updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertSucceeds(
+    statRef.update({
+      rank: 5,
+      points: 42,
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Reject out-of-range points
+  await assertFails(
+    statRef.update({
+      rank: 5,
+      points: 251,
+      updatedAt: new Date(Date.now() - 800),
     })
   );
 
@@ -260,7 +277,93 @@ test("Owner can manage user settings and social_stats with strict bounds", async
     statRef.update({
       rank: 9,
       points: 0,
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+});
+
+test("Owner can manage stat_tasks with strict bounds and cross-user isolation", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const past = new Date(Date.now() - 5000);
+
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("stat_tasks").get());
+
+  const tasksRef = aliceDb.collection("users").doc(ALICE_UID).collection("stat_tasks");
+  await assertSucceeds(tasksRef.get());
+
+  await assertSucceeds(
+    tasksRef.doc("task_study").set({
+      userId: ALICE_UID,
+      themeKey: "p3",
+      title: "Studying",
+      statNames: ["Academics", "Charm"],
+      pointsPerCompletion: 2,
+      repeatable: true,
+      completionCount: 0,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Valid completionCount increment
+  await assertSucceeds(
+    tasksRef.doc("task_study").update({
+      completionCount: 1,
       updatedAt: new Date(Date.now() - 1000),
     })
   );
+
+  // Reject ghost `id` field
+  await assertFails(
+    tasksRef.doc("task_ghost").set({
+      id: "task_ghost",
+      userId: ALICE_UID,
+      themeKey: "p3",
+      title: "Coffee Shop",
+      statNames: ["Courage"],
+      pointsPerCompletion: 1,
+      repeatable: false,
+      completionCount: 0,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Reject empty statNames or pointsPerCompletion > 3
+  await assertFails(
+    tasksRef.doc("task_bad_stats").set({
+      userId: ALICE_UID,
+      themeKey: "p3",
+      title: "Empty stats",
+      statNames: [],
+      pointsPerCompletion: 1,
+      repeatable: true,
+      completionCount: 0,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertFails(
+    tasksRef.doc("task_bad_pts").set({
+      userId: ALICE_UID,
+      themeKey: "p3",
+      title: "Too many pts",
+      statNames: ["Courage"],
+      pointsPerCompletion: 4,
+      repeatable: true,
+      completionCount: 0,
+      createdAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // Cross-user isolation
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("stat_tasks").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("stat_tasks").doc("task_study").delete()
+  );
+
+  await assertSucceeds(tasksRef.doc("task_study").delete());
 });
