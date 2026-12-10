@@ -80,8 +80,13 @@ fun BondsListScreen(
       verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
       item {
+        val headerTitle = when (palette.mode) {
+          com.example.model.PersonaThemeMode.P3 -> "List"
+          com.example.model.PersonaThemeMode.P4 -> "S.Link"
+          com.example.model.PersonaThemeMode.P5 -> "Confidant"
+        }
         PersonaSectionHeader(
-          title = "List",
+          title = headerTitle,
           subtitle = "Companions & Friends"
         )
       }

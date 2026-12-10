@@ -77,7 +77,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -119,6 +121,9 @@ import com.example.ui.theme.InstrumentSerifFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P3OnAccent
+import com.example.ui.theme.P4Ink
+import com.example.ui.theme.P4RainbowColors
+import com.example.ui.theme.P5Accent
 import com.example.ui.theme.PlayfairFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SeverDangerRed
@@ -149,83 +154,206 @@ fun CompanionDossierOverlay(
   BackHandler(onBack = onBack)
   val palette = LocalPersonaPalette.current
   val isP3 = palette.mode == PersonaThemeMode.P3
+  val isP4 = palette.mode == PersonaThemeMode.P4
+  val isP5 = palette.mode == PersonaThemeMode.P5
   val isMax = link.rankInt >= 10
   val isReversed = link.reversed
   val density = LocalDensity.current.density
+
+  val restingTilt = when {
+    isReversed -> if (isP4) 178f else 174.5f
+    isP4 -> -1.5f
+    isP5 -> -7.5f
+    else -> -5.5f
+  }
   val cardTilt by animateFloatAsState(
-    targetValue = if (isReversed) 174.5f else -5.5f,
+    targetValue = restingTilt,
     animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow),
     label = "dossier_card_tilt"
   )
 
+  val infinite = rememberInfiniteTransition(label = "dossier_motion")
+  val slowSpin by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 360f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(18000, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "dossier_spin"
+  )
+  val driftPhase by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(7000, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Reverse
+    ),
+    label = "dossier_drift"
+  )
+
   Box(modifier = Modifier.fillMaxSize()) {
-    // Background matching Persona 3 Reload Social Link Dossier (Image 2)
-    if (isP3) {
-      Canvas(modifier = Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
+    when (palette.mode) {
+      PersonaThemeMode.P3 -> {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val w = size.width
+          val h = size.height
 
-        // Base royal-to-aqua P3R backdrop
-        drawRect(
-          brush = Brush.linearGradient(
-            colors = listOf(Color(0xFF00AAFA), Color(0xFF005BD4), Color(0xFF003299)),
-            start = Offset(w * 0.45f, 0f),
-            end = Offset(w * 0.25f, h)
+          drawRect(
+            brush = Brush.linearGradient(
+              colors = listOf(Color(0xFF00AAFA), Color(0xFF005BD4), Color(0xFF003299)),
+              start = Offset(w * 0.45f, 0f),
+              end = Offset(w * 0.25f, h)
+            )
           )
-        )
 
-        // Upper slanted deep-cobalt banner behind Arcana / Rank / Stars
-        val topBanner = Path().apply {
-          moveTo(0f, 0f)
-          lineTo(w, 0f)
-          lineTo(w, h * 0.28f)
-          lineTo(0f, h * 0.37f)
-          close()
-        }
-        drawPath(topBanner, color = Color(0xFF041446).copy(alpha = 0.94f))
+          val topBanner = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(w, 0f)
+            lineTo(w, h * 0.28f)
+            lineTo(0f, h * 0.37f)
+            close()
+          }
+          drawPath(topBanner, color = Color(0xFF041446).copy(alpha = 0.94f))
 
-        // Subtle cyan highlight streak across top edge
-        drawRect(
-          brush = Brush.radialGradient(
-            colors = listOf(Color(0x5522EEFF), Color.Transparent),
-            center = Offset(w * 0.56f, h * 0.08f),
-            radius = size.maxDimension * 0.48f
+          drawRect(
+            brush = Brush.radialGradient(
+              colors = listOf(Color(0x5522EEFF), Color.Transparent),
+              center = Offset(w * 0.56f, h * 0.08f),
+              radius = size.maxDimension * 0.48f
+            )
           )
-        )
 
-        // Lower-right white diagonal corner slash (Image 2 bottom-right)
-        val bottomWhiteSlash = Path().apply {
-          moveTo(w, h * 0.46f)
-          lineTo(w, h)
-          lineTo(w * 0.14f, h)
-          close()
-        }
-        drawPath(bottomWhiteSlash, color = Color.White.copy(alpha = 0.90f))
+          val bottomWhiteSlash = Path().apply {
+            moveTo(w, h * 0.46f)
+            lineTo(w, h)
+            lineTo(w * 0.14f, h)
+            close()
+          }
+          drawPath(bottomWhiteSlash, color = Color.White.copy(alpha = 0.90f))
 
-        // Small cobalt/crimson geometric shards near the diagonal seam
-        val shardBlue = Path().apply {
-          moveTo(w * 0.43f, h * 0.35f)
-          lineTo(w * 0.48f, h * 0.37f)
-          lineTo(w * 0.45f, h * 0.43f)
-          lineTo(w * 0.40f, h * 0.40f)
-          close()
-        }
-        drawPath(shardBlue, color = Color(0xFF001489).copy(alpha = 0.85f))
+          val shardBlue = Path().apply {
+            moveTo(w * 0.43f, h * 0.35f)
+            lineTo(w * 0.48f, h * 0.37f)
+            lineTo(w * 0.45f, h * 0.43f)
+            lineTo(w * 0.40f, h * 0.40f)
+            close()
+          }
+          drawPath(shardBlue, color = Color(0xFF001489).copy(alpha = 0.85f))
 
-        val shardPink = Path().apply {
-          moveTo(w * 0.49f, h * 0.38f)
-          lineTo(w * 0.515f, h * 0.39f)
-          lineTo(w * 0.50f, h * 0.425f)
-          close()
+          val shardPink = Path().apply {
+            moveTo(w * 0.49f, h * 0.38f)
+            lineTo(w * 0.515f, h * 0.39f)
+            lineTo(w * 0.50f, h * 0.425f)
+            close()
+          }
+          drawPath(shardPink, color = Color(0xFFE62B7A).copy(alpha = 0.78f))
         }
-        drawPath(shardPink, color = Color(0xFFE62B7A).copy(alpha = 0.78f))
       }
-    } else {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(palette.dossierBrush)
-      )
+
+      PersonaThemeMode.P4 -> {
+        // Persona 4 Golden Social Link Detail backdrop (matching Fox_c6fcdab0.jpg)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val w = size.width
+          val h = size.height
+          val floatY = (driftPhase - 0.5f) * 10.dp.toPx()
+
+          drawRect(
+            brush = Brush.verticalGradient(
+              colors = listOf(Color(0xFFFFF438), Color(0xFFFFEA28), Color(0xFFFFD812))
+            )
+          )
+
+          // Faint translucent TV-grid rounded squares
+          val tile = 46.dp.toPx()
+          val gap = 9.dp.toPx()
+          for (col in 0 until 5) {
+            for (row in 0 until 9) {
+              val tx = w * 0.18f + col * (tile + gap)
+              val ty = row * (tile + gap) + floatY * (if (col % 2 == 0) 0.4f else -0.4f)
+              drawRoundRect(
+                color = Color.White.copy(alpha = 0.10f + ((col + row) % 2) * 0.04f),
+                topLeft = Offset(tx, ty),
+                size = Size(tile, tile),
+                cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
+              )
+            }
+          }
+
+          // Vertical Midnight-Channel rainbow stripe column down the right edge
+          val stripeColW = 36.dp.toPx()
+          val eachW = stripeColW / P4RainbowColors.size.toFloat()
+          val rightX = w - stripeColW - 8.dp.toPx()
+          P4RainbowColors.forEachIndexed { idx, col ->
+            drawRect(
+              color = col.copy(alpha = 0.90f),
+              topLeft = Offset(rightX + idx * eachW, 0f),
+              size = Size(eachW + 0.5f, h)
+            )
+          }
+
+          // Rotating 6-petal yellow TV flower overlapping top-right rainbow column
+          drawP4FlowerIcon(
+            center = Offset(w - 28.dp.toPx(), 42.dp.toPx()),
+            petalRadius = 30.dp.toPx(),
+            rotationDeg = slowSpin,
+            alpha = 0.96f
+          )
+        }
+      }
+
+      PersonaThemeMode.P5 -> {
+        // Persona 5 Royal Confidant Dossier backdrop (crimson + jagged black diagonal sweep + spiky starbursts)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val w = size.width
+          val h = size.height
+          val floatX = (driftPhase - 0.5f) * 14.dp.toPx()
+
+          drawRect(
+            brush = Brush.linearGradient(
+              colors = listOf(Color(0xFF0A0A0D), Color(0xFF14060A), Color(0xFF070709))
+            )
+          )
+
+          // Bold Phantom Red diagonal jagged slash across middle-right
+          val redSlash = Path().apply {
+            moveTo(0f, h * 0.34f)
+            lineTo(w, h * 0.14f)
+            lineTo(w, h * 0.54f)
+            lineTo(0f, h * 0.72f)
+            close()
+          }
+          drawPath(redSlash, color = Color(0xFFE60012).copy(alpha = 0.92f))
+
+          // Off-white jagged cut-paper edge along lower slash
+          val whiteEdge = Path().apply {
+            moveTo(0f, h * 0.70f)
+            lineTo(w, h * 0.52f)
+            lineTo(w, h * 0.55f)
+            lineTo(0f, h * 0.74f)
+            close()
+          }
+          drawPath(whiteEdge, color = Color.White.copy(alpha = 0.88f))
+
+          // Subtle kinetic spiky starbursts
+          drawP5SpikyBurst(
+            center = Offset(w * 0.84f + floatX * 0.5f, h * 0.18f),
+            outerRadius = 56.dp.toPx(),
+            innerRadius = 22.dp.toPx(),
+            points = 9,
+            rotationDeg = slowSpin * 0.35f,
+            color = Color.Black.copy(alpha = 0.32f)
+          )
+          drawP5SpikyBurst(
+            center = Offset(w * 0.16f - floatX * 0.4f, h * 0.84f),
+            outerRadius = 62.dp.toPx(),
+            innerRadius = 25.dp.toPx(),
+            points = 8,
+            rotationDeg = -slowSpin * 0.25f,
+            color = P5Accent.copy(alpha = 0.20f)
+          )
+        }
+      }
     }
 
     BoxWithConstraints(
@@ -245,7 +373,7 @@ fun CompanionDossierOverlay(
         verticalArrangement = Arrangement.SpaceBetween
       ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-          // Top giant header: SOCIAL LINK with optional < / > switch arrows
+          // Top header with < / > switch arrows
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -265,26 +393,74 @@ fun CompanionDossierOverlay(
                   Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = "Previous Social Link",
-                    tint = if (isP3) Color(0xFFFF3A44) else palette.accentMain,
+                    tint = when {
+                      isP3 -> Color(0xFFFF3A44)
+                      isP4 -> P4Ink
+                      else -> Color(0xFFFFE600)
+                    },
                     modifier = Modifier.size(30.dp)
                   )
                 }
               }
 
-              Text(
-                text = if (palette.mode == PersonaThemeMode.P5) "CONFIDANT" else "SOCIAL LINK",
-                style = TextStyle(
-                  fontFamily = AntonFontFamily,
-                  fontSize = 34.sp,
-                  letterSpacing = 0.5.sp,
-                  color = if (isP3) Color.White else palette.textMain,
-                  shadow = Shadow(
-                    color = Color(0x88000F2E),
-                    offset = Offset(3f, 3f),
-                    blurRadius = 6f
+              when {
+                isP4 -> {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(4.dp))
+                      .background(Color.White.copy(alpha = 0.90f))
+                      .border(2.dp, P4Ink, RoundedCornerShape(4.dp))
+                      .padding(horizontal = 10.dp, vertical = 2.dp)
+                  ) {
+                    Text(
+                      text = "S.LINK DETAILS",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontSize = 24.sp,
+                        letterSpacing = 0.6.sp,
+                        color = P4Ink
+                      )
+                    )
+                  }
+                }
+                isP5 -> {
+                  Box(
+                    modifier = Modifier
+                      .graphicsLayer { rotationZ = -2f }
+                      .shadow(4.dp)
+                      .background(Color.Black)
+                      .border(2.dp, Color.White)
+                      .padding(horizontal = 12.dp, vertical = 3.dp)
+                  ) {
+                    Text(
+                      text = "CONFIDANT",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 28.sp,
+                        letterSpacing = 0.8.sp,
+                        color = Color.White
+                      )
+                    )
+                  }
+                }
+                else -> {
+                  Text(
+                    text = "SOCIAL LINK",
+                    style = TextStyle(
+                      fontFamily = AntonFontFamily,
+                      fontSize = 34.sp,
+                      letterSpacing = 0.5.sp,
+                      color = Color.White,
+                      shadow = Shadow(
+                        color = Color(0x88000F2E),
+                        offset = Offset(3f, 3f),
+                        blurRadius = 6f
+                      )
+                    )
                   )
-                )
-              )
+                }
+              }
 
               if (onNextLink != null) {
                 IconButton(
@@ -296,7 +472,11 @@ fun CompanionDossierOverlay(
                   Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = "Next Social Link",
-                    tint = if (isP3) Color(0xFFFF3A44) else palette.accentMain,
+                    tint = when {
+                      isP3 -> Color(0xFFFF3A44)
+                      isP4 -> P4Ink
+                      else -> Color(0xFFFFE600)
+                    },
                     modifier = Modifier.size(30.dp)
                   )
                 }
@@ -304,180 +484,493 @@ fun CompanionDossierOverlay(
             }
           }
 
-          Spacer(modifier = Modifier.height(2.dp))
+          Spacer(modifier = Modifier.height(6.dp))
 
-          // Upper section: Left (Affiliation, Arcana, Rank, 10 Stars) + Right (Tilted Tarot Card)
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-          ) {
-            Column(
-              modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp)
+          // Theme-accurate upper showcase
+          if (isP4) {
+            // Persona 4 Golden Dossier Layout (Fox_c6fcdab0.jpg: Left framed card + dark Name pill; Right orange header bar + summary + 10 pips)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              verticalAlignment = Alignment.Top
             ) {
-              Text(
-                text = link.role.ifBlank { "Companion" },
-                style = TextStyle(
-                  fontFamily = PlusJakartaFontFamily,
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 15.sp,
-                  color = if (isP3) Color.White else palette.textMuted
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-
-              Spacer(modifier = Modifier.height(4.dp))
-
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Row(
-                  modifier = Modifier.weight(1f),
-                  verticalAlignment = Alignment.CenterVertically
+                Column(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFFE87800))
+                    .border(2.dp, P4Ink, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                  horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                  Box(
-                    modifier = Modifier
-                      .graphicsLayer { rotationZ = -7f }
-                      .background(Color.Black)
-                      .padding(horizontal = 6.dp, vertical = 2.dp)
-                  ) {
-                    Text(
-                      text = "ARCANA",
-                      style = TextStyle(
-                        fontFamily = AntonFontFamily,
-                        fontSize = 10.sp,
-                        letterSpacing = 0.4.sp,
-                        color = Color.White
-                      )
-                    )
-                  }
-                  Spacer(modifier = Modifier.width(6.dp))
                   Text(
-                    text = link.arcana,
+                    text = if (isMax) "MAX" else "Rank ${link.rankInt}",
+                    style = TextStyle(
+                      fontFamily = PlusJakartaFontFamily,
+                      fontWeight = FontWeight.ExtraBold,
+                      fontStyle = FontStyle.Italic,
+                      fontSize = 15.sp,
+                      color = Color.White
+                    )
+                  )
+                  Spacer(modifier = Modifier.height(4.dp))
+                  ArcanaCardCanvas(
+                    arcanaName = link.arcana,
+                    borderWidth = 1.5.dp,
+                    cornerRadius = 2.dp,
+                    modifier = Modifier
+                      .size(
+                        width = if (isLandscape) 114.dp else 94.dp,
+                        height = if (isLandscape) 168.dp else 138.dp
+                      )
+                      .graphicsLayer {
+                        rotationZ = cardTilt
+                        cameraDistance = 14f * density
+                      }
+                  )
+                }
+
+                // Dark charcoal name plate right under card
+                Box(
+                  modifier = Modifier
+                    .widthIn(min = 104.dp, max = 140.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF333333))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = link.name,
                     style = TextStyle(
                       fontFamily = PlayfairFontFamily,
                       fontWeight = FontWeight.Bold,
-                      fontStyle = FontStyle.Italic,
-                      fontSize = if (link.arcana.length > 9) 24.sp else 30.sp,
-                      color = if (isP3) Color.White else palette.textMain
+                      fontSize = 14.sp,
+                      color = Color.White
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+
+              Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                // Orange bar with cream Arcana pill on left + role beside it
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFFE87800))
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(3.dp))
+                      .background(Color(0xFFFFF8DF))
+                      .padding(horizontal = 8.dp, vertical = 2.dp)
+                  ) {
+                    Text(
+                      text = link.arcana,
+                      style = TextStyle(
+                        fontFamily = PlayfairFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.5.sp,
+                        color = Color(0xFFC25E00)
+                      )
+                    )
+                  }
+                  Text(
+                    text = link.role.ifBlank { link.name },
+                    style = TextStyle(
+                      fontFamily = PlayfairFontFamily,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 14.sp,
+                      color = Color.White
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                // 10 Star pips
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                  for (i in 1..10) {
+                    val filled = i <= link.rankInt
+                    Text(
+                      text = "★",
+                      fontSize = 17.sp,
+                      color = when {
+                        filled && isReversed -> Color(0xFFFF2432)
+                        filled -> Color(0xFFD96B00)
+                        else -> Color.Black.copy(alpha = 0.20f)
+                      }
+                    )
+                  }
+                }
 
-                Row(verticalAlignment = Alignment.Bottom) {
+                if (isReversed) {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(3.dp))
+                      .background(Color(0xFFB91C1C))
+                      .border(1.dp, Color(0xFFFF4D58), RoundedCornerShape(3.dp))
+                      .padding(horizontal = 8.dp, vertical = 3.dp)
+                  ) {
+                    Text(
+                      text = "REVERSED — RECONCILE TO RANK UP",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.6.sp,
+                        color = Color.White
+                      )
+                    )
+                  }
+                }
+
+                Text(
+                  text = link.description.ifBlank {
+                    "A Social Link recorded in your Inaba journal."
+                  },
+                  style = TextStyle(
+                    fontFamily = PlayfairFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                    color = Color(0xFFA85400)
+                  )
+                )
+              }
+            }
+          } else if (isP5) {
+            // Persona 5 Royal Confidant Header Banner (Image 4 dark banner + yellow Arcana & Rank + tilted white-bordered card)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              ArcanaCardCanvas(
+                arcanaName = link.arcana,
+                borderWidth = 2.5.dp,
+                cornerRadius = 2.dp,
+                modifier = Modifier
+                  .padding(top = 6.dp, start = 4.dp)
+                  .size(
+                    width = if (isLandscape) 120.dp else 96.dp,
+                    height = if (isLandscape) 176.dp else 142.dp
+                  )
+                  .graphicsLayer {
+                    rotationZ = cardTilt
+                    cameraDistance = 14f * density
+                    shadowElevation = 20f
+                  }
+                  .border(
+                    width = 2.5.dp,
+                    color = if (isReversed) Color(0xFFFF1A24) else Color.White,
+                    shape = RoundedCornerShape(2.dp)
+                  )
+              )
+
+              Column(
+                modifier = Modifier
+                  .weight(1f)
+                  .graphicsLayer { rotationZ = -1.2f }
+                  .shadow(8.dp)
+                  .background(Color(0xFF1A191F))
+                  .border(2.dp, if (isReversed) Color(0xFFFF1A24) else Color.White)
+                  .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .graphicsLayer { rotationZ = -3f }
+                      .background(Color.White)
+                      .padding(horizontal = 6.dp, vertical = 1.dp)
+                  ) {
+                    Text(
+                      text = "CONFIDANT",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 10.sp,
+                        color = Color.Black
+                      )
+                    )
+                  }
                   Text(
-                    text = "RANK",
+                    text = link.role.ifBlank { link.name },
                     style = TextStyle(
                       fontFamily = PlusJakartaFontFamily,
                       fontWeight = FontWeight.ExtraBold,
-                      fontSize = 12.sp,
-                      color = if (isP3) Color.White else palette.textMain
-                    ),
-                    modifier = Modifier.padding(bottom = 8.dp)
-                  )
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text(
-                    text = if (isMax) "MAX" else "${link.rankInt}",
-                    style = TextStyle(
-                      fontFamily = AntonFontFamily,
-                      fontStyle = FontStyle.Italic,
-                      fontSize = if (isMax) 32.sp else 46.sp,
-                      lineHeight = 46.sp,
-                      color = if (isP3) {
-                        Color.White
-                      } else if (palette.mode == PersonaThemeMode.P4) {
-                        Color(0xFFD97706)
-                      } else {
-                        palette.accentMain
-                      }
-                    )
-                  )
-                }
-              }
-
-              // 10 Stars row matching Image 2
-              Row(
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
-              ) {
-                for (i in 1..10) {
-                  val filled = i <= link.rankInt
-                  Text(
-                    text = "★",
-                    fontSize = 17.sp,
-                    color = if (filled) {
-                      when {
-                        isReversed -> Color(0xFFFF3A44)
-                        isP3 -> Color.White
-                        palette.mode == PersonaThemeMode.P4 -> Color(0xFFD97706)
-                        else -> palette.accentMain
-                      }
-                    } else {
-                      if (isP3) Color.White.copy(alpha = 0.28f) else if (palette.mode == PersonaThemeMode.P4) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.25f)
-                    }
-                  )
-                }
-              }
-
-              if (isReversed) {
-                Box(
-                  modifier = Modifier
-                    .padding(bottom = 4.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFFB91C1C))
-                    .border(1.dp, Color(0xFFFF4D58), RoundedCornerShape(3.dp))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                  Text(
-                    text = "REVERSED — RECONCILE TO RANK UP",
-                    style = TextStyle(
-                      fontFamily = AntonFontFamily,
-                      fontStyle = FontStyle.Italic,
-                      fontSize = 11.sp,
-                      letterSpacing = 0.6.sp,
+                      fontSize = 13.5.sp,
                       color = Color.White
-                    )
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                   )
+                }
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.Bottom,
+                  horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = "ARCANA",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp,
+                        color = Color(0xFFD0D0DA)
+                      )
+                    )
+                    Text(
+                      text = link.arcana,
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = if (link.arcana.length > 9) 24.sp else 30.sp,
+                        color = Color(0xFFFFE600)
+                      ),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+
+                  Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                      text = "RANK",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 12.sp,
+                        color = Color.White
+                      ),
+                      modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = if (isMax) "MAX" else "${link.rankInt}",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = if (isMax) 30.sp else 44.sp,
+                        lineHeight = 44.sp,
+                        color = if (isReversed) Color(0xFFFF2432) else Color(0xFFFFE600)
+                      )
+                    )
+                  }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                  for (i in 1..10) {
+                    val filled = i <= link.rankInt
+                    Text(
+                      text = "★",
+                      fontSize = 16.sp,
+                      color = when {
+                        filled && isReversed -> Color(0xFFFF2432)
+                        filled -> Color(0xFFFFE600)
+                        else -> Color(0xFF4A4A52)
+                      }
+                    )
+                  }
+                }
+
+                if (isReversed) {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(2.dp))
+                      .background(Color(0xFFB91C1C))
+                      .padding(horizontal = 8.dp, vertical = 2.dp)
+                  ) {
+                    Text(
+                      text = "REVERSED — RECONCILE TO RANK UP",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 11.sp,
+                        color = Color.White
+                      )
+                    )
+                  }
                 }
               }
             }
+          } else {
+            // Persona 3 Reload Dossier Top Section (preserved)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.Top
+            ) {
+              Column(
+                modifier = Modifier
+                  .weight(1f)
+                  .padding(end = 10.dp)
+              ) {
+                Text(
+                  text = link.role.ifBlank { "Companion" },
+                  style = TextStyle(
+                    fontFamily = PlusJakartaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = Color.White
+                  ),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
 
-            // Large tilted Tarot Card centerpiece (flips 180° upside down when Reversed)
-            ArcanaCardCanvas(
-              arcanaName = link.arcana,
-              borderWidth = if (isReversed) 2.5.dp else 2.dp,
-              cornerRadius = 3.dp,
-              modifier = Modifier
-                .padding(top = 8.dp, end = 4.dp)
-                .size(
-                  width = if (isLandscape) 128.dp else 104.dp,
-                  height = if (isLandscape) 190.dp else 156.dp
-                )
-                .graphicsLayer {
-                  rotationZ = cardTilt
-                  cameraDistance = 14f * density
-                  shadowElevation = 18f
-                }
-                .then(
-                  if (isReversed) {
-                    Modifier.border(2.dp, Color(0xFFFF2432), RoundedCornerShape(3.dp))
-                  } else {
-                    Modifier
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.Bottom,
+                  horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                  Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Box(
+                      modifier = Modifier
+                        .graphicsLayer { rotationZ = -7f }
+                        .background(Color.Black)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                      Text(
+                        text = "ARCANA",
+                        style = TextStyle(
+                          fontFamily = AntonFontFamily,
+                          fontSize = 10.sp,
+                          letterSpacing = 0.4.sp,
+                          color = Color.White
+                        )
+                      )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = link.arcana,
+                      style = TextStyle(
+                        fontFamily = PlayfairFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = if (link.arcana.length > 9) 24.sp else 30.sp,
+                        color = Color.White
+                      ),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
                   }
-                )
-            )
+
+                  Spacer(modifier = Modifier.width(6.dp))
+
+                  Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                      text = "RANK",
+                      style = TextStyle(
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp,
+                        color = Color.White
+                      ),
+                      modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = if (isMax) "MAX" else "${link.rankInt}",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = if (isMax) 32.sp else 46.sp,
+                        lineHeight = 46.sp,
+                        color = Color.White
+                      )
+                    )
+                  }
+                }
+
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(3.dp),
+                  modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                ) {
+                  for (i in 1..10) {
+                    val filled = i <= link.rankInt
+                    Text(
+                      text = "★",
+                      fontSize = 17.sp,
+                      color = if (filled) {
+                        if (isReversed) Color(0xFFFF3A44) else Color.White
+                      } else {
+                        Color.White.copy(alpha = 0.28f)
+                      }
+                    )
+                  }
+                }
+
+                if (isReversed) {
+                  Box(
+                    modifier = Modifier
+                      .padding(bottom = 4.dp)
+                      .clip(RoundedCornerShape(3.dp))
+                      .background(Color(0xFFB91C1C))
+                      .border(1.dp, Color(0xFFFF4D58), RoundedCornerShape(3.dp))
+                      .padding(horizontal = 8.dp, vertical = 2.dp)
+                  ) {
+                    Text(
+                      text = "REVERSED — RECONCILE TO RANK UP",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 11.sp,
+                        letterSpacing = 0.6.sp,
+                        color = Color.White
+                      )
+                    )
+                  }
+                }
+              }
+
+              ArcanaCardCanvas(
+                arcanaName = link.arcana,
+                borderWidth = if (isReversed) 2.5.dp else 2.dp,
+                cornerRadius = 3.dp,
+                modifier = Modifier
+                  .padding(top = 8.dp, end = 4.dp)
+                  .size(
+                    width = if (isLandscape) 128.dp else 104.dp,
+                    height = if (isLandscape) 190.dp else 156.dp
+                  )
+                  .graphicsLayer {
+                    rotationZ = cardTilt
+                    cameraDistance = 14f * density
+                    shadowElevation = 18f
+                  }
+                  .then(
+                    if (isReversed) {
+                      Modifier.border(2.dp, Color(0xFFFF2432), RoundedCornerShape(3.dp))
+                    } else {
+                      Modifier
+                    }
+                  )
+              )
+            }
           }
 
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(12.dp))
 
           if (isLandscape) {
             Row(
@@ -486,32 +979,38 @@ fun CompanionDossierOverlay(
               verticalAlignment = Alignment.Top
             ) {
               DossierEventNoteBlock(
-                note = link.latestEventNote,
-                isP3 = isP3,
-                modifier = Modifier.weight(1f)
-              )
-              DossierBioBlock(
                 name = link.name,
-                description = link.description,
-                isP3 = isP3,
+                note = link.latestEventNote,
+                mode = palette.mode,
                 modifier = Modifier.weight(1f)
               )
+              if (!isP4) {
+                DossierBioBlock(
+                  name = link.name,
+                  description = link.description,
+                  mode = palette.mode,
+                  modifier = Modifier.weight(1f)
+                )
+              }
             }
           } else {
             DossierEventNoteBlock(
+              name = link.name,
               note = link.latestEventNote,
-              isP3 = isP3,
+              mode = palette.mode,
               modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(14.dp))
-            DossierBioBlock(
-              name = link.name,
-              description = link.description,
-              isP3 = isP3,
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 18.dp)
-            )
+            if (!isP4) {
+              Spacer(modifier = Modifier.height(14.dp))
+              DossierBioBlock(
+                name = link.name,
+                description = link.description,
+                mode = palette.mode,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(start = if (isP3) 18.dp else 0.dp)
+              )
+            }
           }
         }
 
@@ -529,18 +1028,42 @@ fun CompanionDossierOverlay(
             DossierSmallButton(
               text = "BACK",
               onClick = onBack,
-              textColor = if (isP3) Color.White else palette.textMain,
-              borderColor = if (isP3) Color(0xFF03103D) else palette.borderColor,
-              backgroundColor = if (isP3) Color(0xE603103D) else null,
+              textColor = when {
+                isP3 -> Color.White
+                isP4 -> P4Ink
+                else -> Color.White
+              },
+              borderColor = when {
+                isP3 -> Color(0xFF03103D)
+                isP4 -> P4Ink
+                else -> Color.White
+              },
+              backgroundColor = when {
+                isP3 -> Color(0xE603103D)
+                isP4 -> Color(0xFFFFF8DF)
+                else -> Color(0xFF141418)
+              },
               modifier = Modifier.weight(1f),
               testTag = "btn_detail_close"
             )
             DossierSmallButton(
               text = "EDIT",
               onClick = onEdit,
-              textColor = if (isP3) Color.White else palette.textMain,
-              borderColor = if (isP3) Color(0xFF03103D) else palette.borderColor,
-              backgroundColor = if (isP3) Color(0xE603103D) else null,
+              textColor = when {
+                isP3 -> Color.White
+                isP4 -> P4Ink
+                else -> Color.White
+              },
+              borderColor = when {
+                isP3 -> Color(0xFF03103D)
+                isP4 -> P4Ink
+                else -> Color.White
+              },
+              backgroundColor = when {
+                isP3 -> Color(0xE603103D)
+                isP4 -> Color(0xFFFFF8DF)
+                else -> Color(0xFF141418)
+              },
               modifier = Modifier.weight(1f),
               testTag = "btn_detail_edit"
             )
@@ -562,18 +1085,48 @@ fun CompanionDossierOverlay(
             DossierSmallButton(
               text = if (isMax) "MAX BOND VOW" else "CONTRACT VOW",
               onClick = onContractVow,
-              backgroundColor = Color(0xFF03103D),
-              textColor = P3Accent,
-              borderColor = P3Accent,
+              backgroundColor = when {
+                isP4 -> Color(0xFF333333)
+                isP5 -> Color.Black
+                else -> Color(0xFF03103D)
+              },
+              textColor = when {
+                isP4 -> Color(0xFFFFE53B)
+                isP5 -> Color(0xFFFFE600)
+                else -> P3Accent
+              },
+              borderColor = when {
+                isP4 -> P4Ink
+                isP5 -> Color.White
+                else -> P3Accent
+              },
               modifier = Modifier.weight(1.25f),
               testTag = "btn_detail_vow"
             )
             DossierSmallButton(
               text = if (isReversed) "RECONCILE" else "REVERSE",
               onClick = if (isReversed) onReconcile else onReverse,
-              backgroundColor = if (isReversed) Color(0xFF03103D) else Color(0xFF2B0006),
-              textColor = if (isReversed) P3Accent else Color(0xFFFF4D58),
-              borderColor = if (isReversed) P3Accent else Color(0xFFFF2432),
+              backgroundColor = if (isReversed) {
+                when {
+                  isP4 -> Color(0xFFE87800)
+                  isP5 -> Color(0xFF141418)
+                  else -> Color(0xFF03103D)
+                }
+              } else Color(0xFF2B0006),
+              textColor = if (isReversed) {
+                when {
+                  isP4 -> Color.White
+                  isP5 -> Color(0xFFFFE600)
+                  else -> P3Accent
+                }
+              } else Color(0xFFFF4D58),
+              borderColor = if (isReversed) {
+                when {
+                  isP4 -> P4Ink
+                  isP5 -> Color.White
+                  else -> P3Accent
+                }
+              } else Color(0xFFFF2432),
               modifier = Modifier.weight(1f),
               testTag = "btn_detail_reverse"
             )
@@ -635,38 +1188,93 @@ fun CompanionDossierOverlay(
 
 @Composable
 private fun DossierEventNoteBlock(
+  name: String,
   note: String,
-  isP3: Boolean,
+  mode: PersonaThemeMode,
   modifier: Modifier = Modifier
 ) {
-  val palette = LocalPersonaPalette.current
   val displayNote = note.ifBlank {
     "You spent time together. The bond between you has grown slightly deeper..."
   }
-  Box(
-    modifier = modifier
-      .clip(RoundedCornerShape(4.dp))
-      .background(if (isP3) Color(0x3D021034) else palette.dialogueBg)
-      .then(
-        if (isP3) Modifier else Modifier.border(2.dp, palette.dialogueBorder, RoundedCornerShape(4.dp))
-      )
-      .padding(horizontal = 12.dp, vertical = 10.dp)
-  ) {
-    Text(
-      text = displayNote,
-      style = TextStyle(
-        fontFamily = PlusJakartaFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
-        color = if (isP3) Color.White else palette.dialogueText,
-        shadow = if (isP3) {
-          Shadow(color = Color(0xAA010A24), offset = Offset(1f, 2f), blurRadius = 4f)
-        } else {
-          null
+  when (mode) {
+    PersonaThemeMode.P4 -> {
+      // Cream box with dark charcoal header bar (Fox_c6fcdab0.jpg bottom-right box)
+      Column(
+        modifier = modifier
+          .clip(RoundedCornerShape(4.dp))
+          .background(Color(0xE6FFF9BA))
+          .border(1.5.dp, Color(0xFFE08800), RoundedCornerShape(4.dp))
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF333333))
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+        ) {
+          Text(
+            text = "$name // Last Memory",
+            style = TextStyle(
+              fontFamily = PlayfairFontFamily,
+              fontWeight = FontWeight.Bold,
+              fontSize = 14.sp,
+              color = Color.White
+            )
+          )
         }
-      )
-    )
+        Text(
+          text = displayNote,
+          style = TextStyle(
+            fontFamily = PlayfairFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            color = Color(0xFFA65200)
+          ),
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+      }
+    }
+    PersonaThemeMode.P5 -> {
+      Box(
+        modifier = modifier
+          .graphicsLayer { rotationZ = -0.8f }
+          .shadow(6.dp)
+          .background(Color(0xFFF6F6F9))
+          .border(2.5.dp, Color.Black)
+          .padding(horizontal = 14.dp, vertical = 11.dp)
+      ) {
+        Text(
+          text = displayNote,
+          style = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.5.sp,
+            lineHeight = 21.sp,
+            color = Color.Black
+          )
+        )
+      }
+    }
+    PersonaThemeMode.P3 -> {
+      Box(
+        modifier = modifier
+          .clip(RoundedCornerShape(4.dp))
+          .background(Color(0x3D021034))
+          .padding(horizontal = 12.dp, vertical = 10.dp)
+      ) {
+        Text(
+          text = displayNote,
+          style = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            color = Color.White,
+            shadow = Shadow(color = Color(0xAA010A24), offset = Offset(1f, 2f), blurRadius = 4f)
+          )
+        )
+      }
+    }
   }
 }
 
@@ -674,29 +1282,31 @@ private fun DossierEventNoteBlock(
 private fun DossierBioBlock(
   name: String,
   description: String,
-  isP3: Boolean,
+  mode: PersonaThemeMode,
   modifier: Modifier = Modifier
 ) {
-  val palette = LocalPersonaPalette.current
+  val isP3 = mode == PersonaThemeMode.P3
+  val isP5 = mode == PersonaThemeMode.P5
   Column(
     modifier = modifier
       .graphicsLayer {
         if (isP3) rotationZ = -1.2f
+        else if (isP5) rotationZ = 0.8f
       }
       .shadow(6.dp, RoundedCornerShape(2.dp))
       .clip(RoundedCornerShape(2.dp))
-      .background(if (isP3) Color(0xFF030D2E) else palette.charCardBg)
-      .border(2.dp, if (isP3) Color(0xFF00B4F0) else palette.charCardBorder, RoundedCornerShape(2.dp))
+      .background(if (isP3) Color(0xFF030D2E) else Color(0xFF141418))
+      .border(2.dp, if (isP3) Color(0xFF00B4F0) else Color.White, RoundedCornerShape(2.dp))
       .padding(horizontal = 14.dp, vertical = 12.dp)
   ) {
     Text(
       text = name,
       style = TextStyle(
-        fontFamily = PlayfairFontFamily,
+        fontFamily = if (isP5) AntonFontFamily else PlayfairFontFamily,
         fontWeight = FontWeight.Bold,
         fontStyle = FontStyle.Italic,
         fontSize = 24.sp,
-        color = if (isP3) Color(0xFF00E5FF) else if (palette.mode == PersonaThemeMode.P4) Color(0xFFD97706) else palette.accentMain
+        color = if (isP3) Color(0xFF00E5FF) else P5Accent
       )
     )
     Spacer(modifier = Modifier.height(4.dp))
@@ -707,7 +1317,7 @@ private fun DossierBioBlock(
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        color = if (isP3) Color.White else palette.textMuted
+        color = Color.White
       )
     )
   }
@@ -1124,6 +1734,687 @@ fun RankUpCinematicOverlay(
   celebration: RankUpCelebration,
   onContinue: () -> Unit
 ) {
+  val palette = LocalPersonaPalette.current
+  when (palette.mode) {
+    PersonaThemeMode.P5 -> P5RankUpCinematicOverlay(
+      celebration = celebration,
+      onContinue = onContinue
+    )
+    PersonaThemeMode.P4 -> P4RankUpCinematicOverlay(
+      celebration = celebration,
+      onContinue = onContinue
+    )
+    PersonaThemeMode.P3 -> P3RankUpCinematicOverlay(
+      celebration = celebration,
+      onContinue = onContinue
+    )
+  }
+}
+
+@Composable
+private fun P5RankUpCinematicOverlay(
+  celebration: RankUpCelebration,
+  onContinue: () -> Unit
+) {
+  BackHandler(onBack = onContinue)
+
+  val slashEnter = remember(celebration) { Animatable(0f) }
+  val chainSlide = remember(celebration) { Animatable(0f) }
+  val cardEnter = remember(celebration) { Animatable(0f) }
+  val bannerEnter = remember(celebration) { Animatable(0f) }
+  val newStarPop = remember(celebration) { Animatable(0f) }
+  val density = LocalDensity.current.density
+
+  val infinite = rememberInfiniteTransition(label = "p5_rankup_ambient")
+  val chainShift by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(3200, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Reverse
+    ),
+    label = "p5_chain_sway"
+  )
+  val burstPulse by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(1600, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Reverse
+    ),
+    label = "p5_burst_pulse"
+  )
+
+  LaunchedEffect(celebration) {
+    slashEnter.snapTo(0f)
+    chainSlide.snapTo(0f)
+    cardEnter.snapTo(0f)
+    bannerEnter.snapTo(0f)
+    newStarPop.snapTo(0f)
+
+    launch { slashEnter.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
+    launch {
+      delay(40L)
+      chainSlide.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+    }
+    launch {
+      delay(60L)
+      cardEnter.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow))
+    }
+    launch {
+      delay(140L)
+      bannerEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium))
+    }
+    delay(240L)
+    newStarPop.animateTo(1.45f, tween(140, easing = FastOutSlowInEasing))
+    newStarPop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
+  }
+
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(Color(0xFF14161D), Color(0xFF0E1015), Color(0xFF07080B))
+        )
+      )
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onContinue
+      )
+      .systemBarsPadding()
+  ) {
+    val isLandscape = maxWidth > maxHeight
+    val cardWidth = if (isLandscape) {
+      (maxHeight * 0.44f).coerceIn(136.dp, 196.dp)
+    } else {
+      (maxWidth * 0.42f).coerceIn(146.dp, 196.dp)
+    }
+    val cardHeight = cardWidth * 1.48f
+
+    // Persona 5 Royal jagged Phantom Red shards & crisscrossing dark-gray iron chains (Image 4)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+      val sp = slashEnter.value.coerceIn(0f, 1f)
+      val cp = chainSlide.value.coerceIn(0f, 1f)
+      val sway = (chainShift - 0.5f) * 14.dp.toPx()
+
+      // Bold Phantom Red diagonal shards sweeping across the dark backdrop
+      val redShard1 = Path().apply {
+        moveTo(0f, h * 0.62f)
+        lineTo(w * 0.48f * sp, h)
+        lineTo(0f, h)
+        close()
+      }
+      drawPath(redShard1, color = Color(0xFFFF0014).copy(alpha = 0.94f * sp))
+
+      val redShard2 = Path().apply {
+        moveTo(w * 0.25f, h)
+        lineTo(w, h * 0.08f)
+        lineTo(w, h * 0.42f)
+        lineTo(w * 0.58f, h)
+        close()
+      }
+      drawPath(redShard2, color = Color(0xFFFF0014).copy(alpha = 0.92f * sp))
+
+      // Subtle black halftone starburst accent behind left card
+      drawP5SpikyBurst(
+        center = Offset(if (isLandscape) w * 0.22f else w * 0.5f, if (isLandscape) h * 0.52f else h * 0.31f),
+        outerRadius = size.minDimension * (0.28f + 0.03f * burstPulse),
+        innerRadius = size.minDimension * 0.14f,
+        points = 10,
+        rotationDeg = burstPulse * 12f,
+        color = Color.Black.copy(alpha = 0.55f * sp)
+      )
+
+      // Crisscrossing dark-gray iron chains (characteristic Persona 5 Confidant Rank-Up overlay)
+      drawP5ChainStreak(
+        start = Offset(-w * 0.08f, h * 0.48f + sway),
+        end = Offset(w * 0.68f, -h * 0.06f + sway),
+        progress = cp,
+        linkSize = 22.dp.toPx(),
+        color = Color(0xFF45464E)
+      )
+      drawP5ChainStreak(
+        start = Offset(w * 0.44f, -h * 0.08f - sway * 0.5f),
+        end = Offset(w * 1.06f, h * 0.42f - sway * 0.5f),
+        progress = cp,
+        linkSize = 30.dp.toPx(),
+        color = Color(0xFF3A3B42)
+      )
+      drawP5ChainStreak(
+        start = Offset(-w * 0.06f, h * 0.68f - sway),
+        end = Offset(w * 0.82f, h * 1.06f - sway),
+        progress = cp,
+        linkSize = 24.dp.toPx(),
+        color = Color(0xFF34353C)
+      )
+    }
+
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = 18.dp, vertical = 18.dp)
+    ) {
+      if (isLandscape) {
+        Row(
+          modifier = Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .widthIn(max = 860.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center
+        ) {
+          ArcanaCardCanvas(
+            arcanaName = celebration.arcana,
+            borderWidth = 3.dp,
+            cornerRadius = 2.dp,
+            modifier = Modifier
+              .size(width = cardWidth, height = cardHeight)
+              .graphicsLayer {
+                val c = cardEnter.value
+                alpha = c.coerceIn(0f, 1f)
+                scaleX = 0.78f + 0.22f * c
+                scaleY = 0.78f + 0.22f * c
+                rotationZ = -8f - (1f - c) * 16f
+                rotationY = (1f - c.coerceIn(0f, 1f)) * -28f
+                cameraDistance = 14f * density
+                shadowElevation = 24f
+              }
+              .border(3.dp, Color.White, RoundedCornerShape(2.dp))
+          )
+          Spacer(modifier = Modifier.width(18.dp))
+          P5RankUpBannerBlock(
+            celebration = celebration,
+            compact = false,
+            bannerProgress = bannerEnter.value,
+            newStarScale = newStarPop.value
+          )
+        }
+      } else {
+        Column(
+          modifier = Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .widthIn(max = 460.dp)
+            .padding(bottom = 40.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          ArcanaCardCanvas(
+            arcanaName = celebration.arcana,
+            borderWidth = 3.dp,
+            cornerRadius = 2.dp,
+            modifier = Modifier
+              .size(width = cardWidth, height = cardHeight)
+              .graphicsLayer {
+                val c = cardEnter.value
+                alpha = c.coerceIn(0f, 1f)
+                scaleX = 0.78f + 0.22f * c
+                scaleY = 0.78f + 0.22f * c
+                rotationZ = -8f - (1f - c) * 16f
+                rotationY = (1f - c.coerceIn(0f, 1f)) * -28f
+                cameraDistance = 14f * density
+                shadowElevation = 24f
+              }
+              .border(3.dp, Color.White, RoundedCornerShape(2.dp))
+          )
+          Spacer(modifier = Modifier.height(14.dp))
+          P5RankUpBannerBlock(
+            celebration = celebration,
+            compact = true,
+            bannerProgress = bannerEnter.value,
+            newStarScale = newStarPop.value
+          )
+        }
+      }
+
+      // P5-style Close / OK pill bottom-right
+      Row(
+        modifier = Modifier
+          .align(Alignment.BottomEnd)
+          .heightIn(min = 48.dp)
+          .graphicsLayer { rotationZ = -3f }
+          .shadow(4.dp)
+          .background(Color.White)
+          .border(2.5.dp, Color.Black)
+          .clickable(role = Role.Button, onClick = onContinue)
+          .minimumInteractiveComponentSize()
+          .padding(horizontal = 14.dp, vertical = 8.dp)
+          .testTag("btn_close_cinematic"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        Text(
+          text = "✕",
+          style = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 15.sp,
+            color = P5Accent
+          )
+        )
+        Text(
+          text = "Close",
+          style = TextStyle(
+            fontFamily = AntonFontFamily,
+            fontStyle = FontStyle.Italic,
+            fontSize = 20.sp,
+            color = Color.Black
+          )
+        )
+      }
+    }
+  }
+}
+
+private fun DrawScope.drawP5ChainStreak(
+  start: Offset,
+  end: Offset,
+  progress: Float,
+  linkSize: Float,
+  color: Color
+) {
+  if (progress <= 0.01f) return
+  val dx = end.x - start.x
+  val dy = end.y - start.y
+  val dist = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
+  val angleDeg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+  val step = linkSize * 1.15f
+  val count = (dist / step).toInt().coerceAtLeast(1)
+  val drawCount = (count * progress).toInt().coerceAtLeast(1)
+
+  for (i in 0 until drawCount) {
+    val t = i.toFloat() / count.toFloat()
+    val cx = start.x + dx * t
+    val cy = start.y + dy * t
+    rotate(degrees = angleDeg, pivot = Offset(cx, cy)) {
+      if (i % 2 == 0) {
+        drawRoundRect(
+          color = Color.Black.copy(alpha = 0.65f),
+          topLeft = Offset(cx - linkSize * 0.55f + 3f, cy - linkSize * 0.28f + 3f),
+          size = Size(linkSize * 1.1f, linkSize * 0.56f),
+          cornerRadius = CornerRadius(linkSize * 0.16f, linkSize * 0.16f),
+          style = Stroke(width = linkSize * 0.22f)
+        )
+        drawRoundRect(
+          color = color,
+          topLeft = Offset(cx - linkSize * 0.55f, cy - linkSize * 0.28f),
+          size = Size(linkSize * 1.1f, linkSize * 0.56f),
+          cornerRadius = CornerRadius(linkSize * 0.16f, linkSize * 0.16f),
+          style = Stroke(width = linkSize * 0.18f)
+        )
+      } else {
+        drawLine(
+          color = color.copy(alpha = 0.92f),
+          start = Offset(cx - linkSize * 0.45f, cy),
+          end = Offset(cx + linkSize * 0.45f, cy),
+          strokeWidth = linkSize * 0.18f,
+          cap = StrokeCap.Round
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun P5RankUpBannerBlock(
+  celebration: RankUpCelebration,
+  compact: Boolean,
+  bannerProgress: Float,
+  newStarScale: Float
+) {
+  val isDoubleDigit = celebration.newRank >= 10
+  val rankNumSize = if (compact) {
+    if (isDoubleDigit) 82.sp else 96.sp
+  } else {
+    if (isDoubleDigit) 96.sp else 114.sp
+  }
+
+  Column(
+    modifier = Modifier.graphicsLayer {
+      val b = bannerProgress
+      alpha = b.coerceIn(0f, 1f)
+      translationX = (1f - b) * 40f
+      rotationZ = -4.5f
+    },
+    horizontalAlignment = Alignment.Start
+  ) {
+    // Angled white/black "CONFIDANT" tag + role (Image 4 top bar)
+    Row(
+      modifier = Modifier
+        .shadow(6.dp)
+        .background(Color.White)
+        .border(2.dp, Color.Black)
+        .padding(horizontal = 10.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      Box(
+        modifier = Modifier
+          .background(Color.Black)
+          .padding(horizontal = 6.dp, vertical = 2.dp)
+      ) {
+        Text(
+          text = "CONFIDANT",
+          style = TextStyle(
+            fontFamily = AntonFontFamily,
+            fontStyle = FontStyle.Italic,
+            fontSize = if (compact) 11.sp else 13.sp,
+            color = Color.White
+          )
+        )
+      }
+      Text(
+        text = celebration.role.ifBlank { celebration.name },
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = if (compact) 15.sp else 17.sp,
+          color = Color.Black
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+      )
+    }
+
+    Spacer(modifier = Modifier.height(6.dp))
+
+    // Charcoal skewed main block: ARCANA <Name> + 10 Stars + GIANT Yellow Rank numeral
+    Box(
+      modifier = Modifier
+        .shadow(8.dp)
+        .background(Color(0xFF1D1D22))
+        .border(2.5.dp, Color.Black)
+        .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            Text(
+              text = "ARCANA",
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontStyle = FontStyle.Italic,
+                fontSize = if (compact) 11.sp else 13.sp,
+                color = Color.White
+              ),
+              modifier = Modifier.padding(bottom = 5.dp)
+            )
+            Text(
+              text = celebration.arcana,
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontStyle = FontStyle.Italic,
+                fontSize = if (compact) 26.sp else 32.sp,
+                lineHeight = if (compact) 28.sp else 34.sp,
+                color = Color(0xFFFFE600),
+                shadow = Shadow(color = Color.Black, offset = Offset(3f, 3f), blurRadius = 2f)
+              ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            for (i in 1..10) {
+              val filled = i <= celebration.newRank
+              val isNewest = i == celebration.newRank
+              Text(
+                text = "★",
+                fontSize = if (compact) 16.sp else 19.sp,
+                color = if (filled) Color(0xFFFFE600) else Color(0xFF4A4A52),
+                modifier = if (isNewest) {
+                  Modifier.graphicsLayer {
+                    val s = newStarScale.coerceAtLeast(0.1f)
+                    scaleX = s
+                    scaleY = s
+                  }
+                } else Modifier
+              )
+            }
+          }
+        }
+
+        Row(verticalAlignment = Alignment.Bottom) {
+          Text(
+            text = "RANK",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontStyle = FontStyle.Italic,
+              fontSize = if (compact) 12.sp else 14.sp,
+              color = Color.White
+            ),
+            modifier = Modifier.padding(bottom = 12.dp)
+          )
+          Spacer(modifier = Modifier.width(3.dp))
+          Text(
+            text = "${celebration.newRank}",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontStyle = FontStyle.Italic,
+              fontSize = rankNumSize,
+              lineHeight = rankNumSize,
+              color = Color(0xFFFFE600),
+              shadow = Shadow(color = Color.Black, offset = Offset(5f, 5f), blurRadius = 2f)
+            )
+          )
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(6.dp))
+
+    // Clean companion bond tag underneath (without confidant ability cards)
+    Box(
+      modifier = Modifier
+        .background(Color(0xFF0A0A0D))
+        .border(1.8.dp, P5Accent)
+        .padding(horizontal = 12.dp, vertical = 5.dp)
+    ) {
+      Text(
+        text = "✦  ${celebration.name} — Bond Strengthened",
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = if (compact) 13.sp else 15.sp,
+          color = Color.White
+        )
+      )
+    }
+  }
+}
+
+@Composable
+private fun P4RankUpCinematicOverlay(
+  celebration: RankUpCelebration,
+  onContinue: () -> Unit
+) {
+  BackHandler(onBack = onContinue)
+
+  val cardEnter = remember(celebration) { Animatable(0f) }
+  val rankEnter = remember(celebration) { Animatable(0f) }
+  val newStarPop = remember(celebration) { Animatable(0f) }
+  val infinite = rememberInfiniteTransition(label = "p4_rankup_ambient")
+  val slowSpin by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 360f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(14000, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "p4_rankup_flower"
+  )
+
+  LaunchedEffect(celebration) {
+    cardEnter.snapTo(0f)
+    rankEnter.snapTo(0f)
+    newStarPop.snapTo(0f)
+
+    launch { cardEnter.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)) }
+    launch {
+      delay(110L)
+      rankEnter.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium))
+    }
+    delay(200L)
+    newStarPop.animateTo(1.4f, tween(140))
+    newStarPop.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMedium))
+  }
+
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        Brush.radialGradient(
+          colors = listOf(Color(0xFFFFF44F), Color(0xFFFFD812), Color(0xFFF59E0B))
+        )
+      )
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onContinue
+      )
+      .systemBarsPadding()
+  ) {
+    val isLandscape = maxWidth > maxHeight
+    val cardWidth = if (isLandscape) {
+      (maxHeight * 0.44f).coerceIn(140.dp, 198.dp)
+    } else {
+      (maxWidth * 0.44f).coerceIn(150.dp, 198.dp)
+    }
+    val cardHeight = cardWidth * 1.48f
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+      val stripeBandH = 34.dp.toPx()
+      val eachH = stripeBandH / P4RainbowColors.size.toFloat()
+      P4RainbowColors.forEachIndexed { idx, col ->
+        drawRect(
+          color = col.copy(alpha = 0.88f),
+          topLeft = Offset(0f, h * 0.10f + idx * eachH),
+          size = Size(w * rankEnter.value.coerceIn(0f, 1f), eachH + 0.5f)
+        )
+      }
+      drawP4FlowerIcon(
+        center = Offset(w - 46.dp.toPx(), h * 0.14f),
+        petalRadius = 36.dp.toPx(),
+        rotationDeg = slowSpin,
+        alpha = 0.92f
+      )
+    }
+
+    Column(
+      modifier = Modifier
+        .align(Alignment.Center)
+        .fillMaxWidth()
+        .padding(horizontal = 24.dp, vertical = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      Box(
+        modifier = Modifier
+          .clip(RoundedCornerShape(6.dp))
+          .background(Color(0xFFE87800))
+          .border(2.5.dp, P4Ink, RoundedCornerShape(6.dp))
+          .padding(10.dp)
+          .graphicsLayer {
+            val c = cardEnter.value
+            alpha = c.coerceIn(0f, 1f)
+            scaleX = 0.82f + 0.18f * c
+            scaleY = 0.82f + 0.18f * c
+          }
+      ) {
+        ArcanaCardCanvas(
+          arcanaName = celebration.arcana,
+          borderWidth = 2.dp,
+          cornerRadius = 3.dp,
+          modifier = Modifier.size(width = cardWidth, height = cardHeight)
+        )
+      }
+
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.graphicsLayer {
+          val r = rankEnter.value
+          alpha = r.coerceIn(0f, 1f)
+          translationY = (1f - r) * 20f
+        }
+      ) {
+        Text(
+          text = if (celebration.newRank >= 10) "RANK MAX!" else "RANK ${celebration.newRank}",
+          style = TextStyle(
+            fontFamily = AntonFontFamily,
+            fontStyle = FontStyle.Italic,
+            fontSize = 46.sp,
+            color = P4Ink,
+            shadow = Shadow(color = Color.White, offset = Offset(3f, 3f), blurRadius = 0f)
+          )
+        )
+        Box(
+          modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF333333))
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+          Text(
+            text = "${celebration.arcana}  //  ${celebration.name}",
+            style = TextStyle(
+              fontFamily = PlayfairFontFamily,
+              fontWeight = FontWeight.Bold,
+              fontSize = 18.sp,
+              color = Color.White
+            )
+          )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          for (i in 1..10) {
+            val filled = i <= celebration.newRank
+            val isNewest = i == celebration.newRank
+            Text(
+              text = "★",
+              fontSize = 20.sp,
+              color = if (filled) Color(0xFFCC5800) else Color.Black.copy(alpha = 0.22f),
+              modifier = if (isNewest) {
+                Modifier.graphicsLayer {
+                  val s = newStarPop.value.coerceAtLeast(0.1f)
+                  scaleX = s
+                  scaleY = s
+                }
+              } else Modifier
+            )
+          }
+        }
+      }
+    }
+
+    P3OkButton(
+      onClick = onContinue,
+      testTag = "btn_close_cinematic",
+      badgeColor = Color(0xFFE87800),
+      modifier = Modifier
+        .align(Alignment.BottomEnd)
+        .padding(horizontal = 20.dp, vertical = 18.dp)
+    )
+  }
+}
+
+@Composable
+private fun P3RankUpCinematicOverlay(
+  celebration: RankUpCelebration,
+  onContinue: () -> Unit
+) {
   BackHandler(onBack = onContinue)
 
   val colEnter = remember(celebration) { Animatable(0f) }
@@ -1221,7 +2512,7 @@ fun RankUpCinematicOverlay(
       drawRect(
         color = Color(0xFF1A5AF0).copy(alpha = 0.88f * colP),
         topLeft = Offset(colLeft, 0f),
-        size = androidx.compose.ui.geometry.Size(colRight - colLeft, h * colP)
+        size = Size(colRight - colLeft, h * colP)
       )
 
       // 2. Horizontal cyan ribbon behind rank info (sweeps left-to-right)
@@ -1231,7 +2522,7 @@ fun RankUpCinematicOverlay(
       drawRect(
         color = Color(0xFF0099D6).copy(alpha = 0.88f * bandP),
         topLeft = Offset(0f, bandTop),
-        size = androidx.compose.ui.geometry.Size(w * bandP, bandBottom - bandTop)
+        size = Size(w * bandP, bandBottom - bandTop)
       )
 
       // 3. Dark royal angled accent shard at lower-left
