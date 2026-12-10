@@ -20,7 +20,7 @@ enum class PersonaThemeMode(val key: String, val displayName: String, val subtit
 }
 
 enum class MainTab(val label: String) {
-  STATUS("Status"),
+  STATUS("Home"),
   BONDS("Bonds"),
   STATS("Stats"),
   SYSTEM("System")

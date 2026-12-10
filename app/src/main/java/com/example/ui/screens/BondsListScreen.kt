@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.BondSortOption
 import com.example.model.SocialLink
 import com.example.model.UiState
+import com.example.ui.components.P3RListBackdrop
 import com.example.ui.components.PersonaCtaButton
 import com.example.ui.components.PersonaSectionHeader
 import com.example.ui.components.SocialLinkRowCard
@@ -66,10 +67,11 @@ fun BondsListScreen(
   val palette = LocalPersonaPalette.current
   var sortMenuExpanded by remember { mutableStateOf(false) }
 
-  Box(
-    modifier = modifier.fillMaxSize(),
-    contentAlignment = Alignment.TopCenter
-  ) {
+  P3RListBackdrop(modifier = modifier) {
+    Box(
+      modifier = Modifier.fillMaxSize(),
+      contentAlignment = Alignment.TopCenter
+    ) {
     LazyColumn(
       modifier = Modifier
         .fillMaxSize()
@@ -225,6 +227,7 @@ fun BondsListScreen(
           }
         }
       }
+    }
     }
   }
 }

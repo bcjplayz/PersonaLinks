@@ -43,6 +43,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
@@ -120,272 +122,495 @@ fun CompanionDossierOverlay(
   onEdit: () -> Unit,
   onSever: () -> Unit,
   onContractVow: () -> Unit,
-  onRankUp: () -> Unit
+  onRankUp: () -> Unit,
+  onPrevLink: (() -> Unit)? = null,
+  onNextLink: (() -> Unit)? = null
 ) {
   BackHandler(onBack = onBack)
   val palette = LocalPersonaPalette.current
+  val isP3 = palette.mode == PersonaThemeMode.P3
   val isMax = link.rankInt >= 10
+  val cardTilt = remember { -5.5f }
 
-  Box(
-    modifier = Modifier
-      .fillMaxSize()
-      .background(palette.dossierBrush)
-      .systemBarsPadding()
-      .padding(14.dp),
-    contentAlignment = Alignment.TopCenter
-  ) {
-    Column(
+  Box(modifier = Modifier.fillMaxSize()) {
+    // Background matching Persona 3 Reload Social Link Dossier (Image 2)
+    if (isP3) {
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+
+        // Base royal-to-aqua P3R backdrop
+        drawRect(
+          brush = Brush.linearGradient(
+            colors = listOf(Color(0xFF00AAFA), Color(0xFF005BD4), Color(0xFF003299)),
+            start = Offset(w * 0.45f, 0f),
+            end = Offset(w * 0.25f, h)
+          )
+        )
+
+        // Upper slanted deep-cobalt banner behind Arcana / Rank / Stars
+        val topBanner = Path().apply {
+          moveTo(0f, 0f)
+          lineTo(w, 0f)
+          lineTo(w, h * 0.28f)
+          lineTo(0f, h * 0.37f)
+          close()
+        }
+        drawPath(topBanner, color = Color(0xFF041446).copy(alpha = 0.94f))
+
+        // Subtle cyan highlight streak across top edge
+        drawRect(
+          brush = Brush.radialGradient(
+            colors = listOf(Color(0x5522EEFF), Color.Transparent),
+            center = Offset(w * 0.56f, h * 0.08f),
+            radius = size.maxDimension * 0.48f
+          )
+        )
+
+        // Lower-right white diagonal corner slash (Image 2 bottom-right)
+        val bottomWhiteSlash = Path().apply {
+          moveTo(w, h * 0.46f)
+          lineTo(w, h)
+          lineTo(w * 0.14f, h)
+          close()
+        }
+        drawPath(bottomWhiteSlash, color = Color.White.copy(alpha = 0.90f))
+
+        // Small cobalt/crimson geometric shards near the diagonal seam
+        val shardBlue = Path().apply {
+          moveTo(w * 0.43f, h * 0.35f)
+          lineTo(w * 0.48f, h * 0.37f)
+          lineTo(w * 0.45f, h * 0.43f)
+          lineTo(w * 0.40f, h * 0.40f)
+          close()
+        }
+        drawPath(shardBlue, color = Color(0xFF001489).copy(alpha = 0.85f))
+
+        val shardPink = Path().apply {
+          moveTo(w * 0.49f, h * 0.38f)
+          lineTo(w * 0.515f, h * 0.39f)
+          lineTo(w * 0.50f, h * 0.425f)
+          close()
+        }
+        drawPath(shardPink, color = Color(0xFFE62B7A).copy(alpha = 0.78f))
+      }
+    } else {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(palette.dossierBrush)
+      )
+    }
+
+    BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
-        .widthIn(max = 480.dp)
-        .verticalScroll(rememberScrollState()),
-      verticalArrangement = Arrangement.SpaceBetween
+        .systemBarsPadding()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      contentAlignment = Alignment.TopCenter
     ) {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-          text = if (palette.mode == PersonaThemeMode.P5) "Confidant" else "Social Link",
-          style = TextStyle(
-            fontFamily = AntonFontFamily,
-            fontStyle = FontStyle.Italic,
-            fontSize = 28.sp,
-            color = palette.textMain
-          )
-        )
+      val isLandscape = maxWidth > maxHeight && maxWidth >= 600.dp
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-          text = link.role.ifBlank { "Companion" },
-          style = MaterialTheme.typography.titleMedium.copy(
-            fontWeight = FontWeight.Bold,
-            color = palette.textMuted
-          )
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.Bottom
-        ) {
+      Column(
+        modifier = Modifier
+          .fillMaxSize()
+          .widthIn(max = if (isLandscape) 880.dp else 540.dp)
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.SpaceBetween
+      ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+          // Top giant header: SOCIAL LINK with optional < / > switch arrows
           Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
           ) {
-            Box(
-              modifier = Modifier
-                .clip(RoundedCornerShape(2.dp))
-                .background(Color.Black)
-                .padding(horizontal = 7.dp, vertical = 2.dp)
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+              if (onPrevLink != null) {
+                IconButton(
+                  onClick = onPrevLink,
+                  modifier = Modifier
+                    .size(48.dp)
+                    .testTag("btn_detail_prev")
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = "Previous Social Link",
+                    tint = if (isP3) Color(0xFFFF3A44) else palette.accentMain,
+                    modifier = Modifier.size(30.dp)
+                  )
+                }
+              }
+
               Text(
-                text = "ARCANA",
+                text = if (palette.mode == PersonaThemeMode.P5) "CONFIDANT" else "SOCIAL LINK",
                 style = TextStyle(
                   fontFamily = AntonFontFamily,
-                  fontSize = 11.sp,
-                  color = Color.White
+                  fontSize = 34.sp,
+                  letterSpacing = 0.5.sp,
+                  color = if (isP3) Color.White else palette.textMain,
+                  shadow = Shadow(
+                    color = Color(0x88000F2E),
+                    offset = Offset(3f, 3f),
+                    blurRadius = 6f
+                  )
                 )
               )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = link.arcana,
-              style = TextStyle(
-                fontFamily = AntonFontFamily,
-                fontStyle = FontStyle.Italic,
-                fontSize = 34.sp,
-                color = palette.textMain
-              ),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
-          }
 
-          Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-              text = "RANK",
-              style = TextStyle(
-                fontFamily = PlayfairFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                color = palette.textMain
-              ),
-              modifier = Modifier.padding(bottom = 6.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-              text = if (isMax) "MAX" else "${link.rankInt}",
-              style = TextStyle(
-                fontFamily = AntonFontFamily,
-                fontStyle = FontStyle.Italic,
-                fontSize = if (isMax) 36.sp else 48.sp,
-                color = if (palette.mode == PersonaThemeMode.P4) Color(0xFFD97706) else palette.accentMain
-              )
-            )
-          }
-        }
-
-        // 10 Stars row
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(5.dp),
-          modifier = Modifier.padding(vertical = 8.dp)
-        ) {
-          for (i in 1..10) {
-            val filled = i <= link.rankInt
-            Text(
-              text = "★",
-              fontSize = 20.sp,
-              color = if (filled) {
-                if (palette.mode == PersonaThemeMode.P4) Color(0xFFD97706) else palette.accentMain
-              } else {
-                if (palette.mode == PersonaThemeMode.P4) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.25f)
+              if (onNextLink != null) {
+                IconButton(
+                  onClick = onNextLink,
+                  modifier = Modifier
+                    .size(48.dp)
+                    .testTag("btn_detail_next")
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Next Social Link",
+                    tint = if (isP3) Color(0xFFFF3A44) else palette.accentMain,
+                    modifier = Modifier.size(30.dp)
+                  )
+                }
               }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(2.dp))
+
+          // Upper section: Left (Affiliation, Arcana, Rank, 10 Stars) + Right (Tilted Tarot Card)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+          ) {
+            Column(
+              modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp)
+            ) {
+              Text(
+                text = link.role.ifBlank { "Companion" },
+                style = TextStyle(
+                  fontFamily = PlusJakartaFontFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 15.sp,
+                  color = if (isP3) Color.White else palette.textMuted
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+
+              Spacer(modifier = Modifier.height(4.dp))
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Row(
+                  modifier = Modifier.weight(1f),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .graphicsLayer { rotationZ = -7f }
+                      .background(Color.Black)
+                      .padding(horizontal = 6.dp, vertical = 2.dp)
+                  ) {
+                    Text(
+                      text = "ARCANA",
+                      style = TextStyle(
+                        fontFamily = AntonFontFamily,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.4.sp,
+                        color = Color.White
+                      )
+                    )
+                  }
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = link.arcana,
+                    style = TextStyle(
+                      fontFamily = PlayfairFontFamily,
+                      fontWeight = FontWeight.Bold,
+                      fontStyle = FontStyle.Italic,
+                      fontSize = if (link.arcana.length > 9) 24.sp else 30.sp,
+                      color = if (isP3) Color.White else palette.textMain
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Row(verticalAlignment = Alignment.Bottom) {
+                  Text(
+                    text = "RANK",
+                    style = TextStyle(
+                      fontFamily = PlusJakartaFontFamily,
+                      fontWeight = FontWeight.ExtraBold,
+                      fontSize = 12.sp,
+                      color = if (isP3) Color.White else palette.textMain
+                    ),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                  )
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text(
+                    text = if (isMax) "MAX" else "${link.rankInt}",
+                    style = TextStyle(
+                      fontFamily = AntonFontFamily,
+                      fontStyle = FontStyle.Italic,
+                      fontSize = if (isMax) 32.sp else 46.sp,
+                      lineHeight = 46.sp,
+                      color = if (isP3) {
+                        Color.White
+                      } else if (palette.mode == PersonaThemeMode.P4) {
+                        Color(0xFFD97706)
+                      } else {
+                        palette.accentMain
+                      }
+                    )
+                  )
+                }
+              }
+
+              // 10 Stars row matching Image 2
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+              ) {
+                for (i in 1..10) {
+                  val filled = i <= link.rankInt
+                  Text(
+                    text = "★",
+                    fontSize = 17.sp,
+                    color = if (filled) {
+                      if (isP3) Color.White else if (palette.mode == PersonaThemeMode.P4) Color(0xFFD97706) else palette.accentMain
+                    } else {
+                      if (isP3) Color.White.copy(alpha = 0.28f) else if (palette.mode == PersonaThemeMode.P4) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.25f)
+                    }
+                  )
+                }
+              }
+            }
+
+            // Large tilted Tarot Card centerpiece (no character portrait)
+            ArcanaCardCanvas(
+              arcanaName = link.arcana,
+              borderWidth = 2.dp,
+              cornerRadius = 3.dp,
+              modifier = Modifier
+                .padding(top = 8.dp, end = 4.dp)
+                .size(
+                  width = if (isLandscape) 128.dp else 104.dp,
+                  height = if (isLandscape) 190.dp else 156.dp
+                )
+                .graphicsLayer {
+                  rotationZ = cardTilt
+                  shadowElevation = 18f
+                }
+            )
+          }
+
+          Spacer(modifier = Modifier.height(10.dp))
+
+          if (isLandscape) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(18.dp),
+              verticalAlignment = Alignment.Top
+            ) {
+              DossierEventNoteBlock(
+                note = link.latestEventNote,
+                isP3 = isP3,
+                modifier = Modifier.weight(1f)
+              )
+              DossierBioBlock(
+                name = link.name,
+                description = link.description,
+                isP3 = isP3,
+                modifier = Modifier.weight(1f)
+              )
+            }
+          } else {
+            DossierEventNoteBlock(
+              note = link.latestEventNote,
+              isP3 = isP3,
+              modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DossierBioBlock(
+              name = link.name,
+              description = link.description,
+              isP3 = isP3,
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp)
             )
           }
         }
 
-        // Dialogue + Tarot Card stage
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .padding(vertical = 8.dp),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          verticalAlignment = Alignment.CenterVertically
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Action Bar
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            DossierSmallButton(
+              text = "BACK",
+              onClick = onBack,
+              textColor = if (isP3) Color.White else palette.textMain,
+              borderColor = if (isP3) Color(0xFF03103D) else palette.borderColor,
+              backgroundColor = if (isP3) Color(0xE603103D) else null,
+              modifier = Modifier.weight(1f),
+              testTag = "btn_detail_close"
+            )
+            DossierSmallButton(
+              text = "EDIT",
+              onClick = onEdit,
+              textColor = if (isP3) Color.White else palette.textMain,
+              borderColor = if (isP3) Color(0xFF03103D) else palette.borderColor,
+              backgroundColor = if (isP3) Color(0xE603103D) else null,
+              modifier = Modifier.weight(1f),
+              testTag = "btn_detail_edit"
+            )
+            DossierSmallButton(
+              text = "SEVER",
+              onClick = onSever,
+              textColor = Color.White,
+              borderColor = Color(0xFF7F1D1D),
+              backgroundColor = SeverDangerRed,
+              modifier = Modifier.weight(1f),
+              testTag = "btn_detail_delete"
+            )
+          }
+
+          DossierSmallButton(
+            text = if (isMax) "MAX BOND VOW" else "CONTRACT VOW",
+            onClick = onContractVow,
+            backgroundColor = Color(0xFF03103D),
+            textColor = P3Accent,
+            borderColor = P3Accent,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "btn_detail_vow"
+          )
+
           Box(
             modifier = Modifier
-              .weight(1f)
-              .fillMaxHeight()
+              .fillMaxWidth()
+              .heightIn(min = 52.dp)
+              .alpha(if (isMax) 0.55f else 1f)
               .clip(RoundedCornerShape(4.dp))
-              .background(palette.dialogueBg)
-              .border(2.dp, palette.dialogueBorder, RoundedCornerShape(4.dp))
-              .padding(14.dp),
-            contentAlignment = Alignment.CenterStart
+              .background(if (isMax) Color(0xFF14243D) else palette.accentMain)
+              .border(2.dp, if (isP3) Color(0xFF03103D) else palette.borderColor, RoundedCornerShape(4.dp))
+              .clickable(enabled = !isMax, role = Role.Button, onClick = onRankUp)
+              .minimumInteractiveComponentSize()
+              .padding(vertical = 12.dp)
+              .testTag("btn_detail_rankup"),
+            contentAlignment = Alignment.Center
           ) {
             Text(
-              text = link.latestEventNote.ifBlank {
-                "You spent time together. The bond between you has grown slightly deeper..."
-              },
-              style = MaterialTheme.typography.bodyMedium.copy(
-                color = palette.dialogueText,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 20.sp
+              text = if (isMax) "MAX RANK REACHED (10 / 10)" else "+ RANK UP",
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontSize = 20.sp,
+                letterSpacing = 0.8.sp,
+                color = if (isMax) Color(0xFF9CB2C9) else palette.onAccent
               )
             )
           }
-
-          ArcanaCardCanvas(
-            arcanaName = link.arcana,
-            borderWidth = 2.dp,
-            cornerRadius = 4.dp,
-            modifier = Modifier.size(width = 112.dp, height = 178.dp)
-          )
-        }
-
-        // Character Bio Card
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(palette.charCardBg)
-            .border(2.dp, palette.charCardBorder, RoundedCornerShape(4.dp))
-            .padding(12.dp)
-        ) {
-          Text(
-            text = link.name,
-            style = MaterialTheme.typography.headlineMedium.copy(
-              fontFamily = AntonFontFamily,
-              fontSize = 28.sp,
-              color = if (palette.mode == PersonaThemeMode.P4) Color(0xFFD97706) else palette.accentMain
-            )
-          )
-          Spacer(modifier = Modifier.height(4.dp))
-          Text(
-            text = link.description.ifBlank { "A companion profile registered in your bonds..." },
-            style = MaterialTheme.typography.bodyMedium.copy(
-              color = palette.textMuted,
-              lineHeight = 19.sp
-            )
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.height(14.dp))
-
-      // Action Bar
-      Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          DossierSmallButton(
-            text = "BACK",
-            onClick = onBack,
-            textColor = palette.textMain,
-            borderColor = palette.borderColor,
-            modifier = Modifier.weight(1f),
-            testTag = "btn_detail_close"
-          )
-          DossierSmallButton(
-            text = "EDIT",
-            onClick = onEdit,
-            textColor = palette.textMain,
-            borderColor = palette.borderColor,
-            modifier = Modifier.weight(1f),
-            testTag = "btn_detail_edit"
-          )
-          DossierSmallButton(
-            text = "SEVER",
-            onClick = onSever,
-            textColor = SeverDangerRed,
-            borderColor = SeverDangerRed,
-            modifier = Modifier.weight(1f),
-            testTag = "btn_detail_delete"
-          )
-        }
-
-        DossierSmallButton(
-          text = if (isMax) "MAX BOND VOW" else "CONTRACT VOW",
-          onClick = onContractVow,
-          backgroundColor = Color(0xFF00223D),
-          textColor = P3Accent,
-          borderColor = P3Accent,
-          modifier = Modifier.fillMaxWidth(),
-          testTag = "btn_detail_vow"
-        )
-
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .alpha(if (isMax) 0.45f else 1f)
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (isMax) Color(0xFF1A2B3C) else palette.accentMain)
-            .border(2.dp, palette.borderColor, RoundedCornerShape(4.dp))
-            .clickable(enabled = !isMax, role = Role.Button, onClick = onRankUp)
-            .minimumInteractiveComponentSize()
-            .padding(vertical = 12.dp)
-            .testTag("btn_detail_rankup"),
-          contentAlignment = Alignment.Center
-        ) {
-          Text(
-            text = if (isMax) "MAX RANK REACHED (10 / 10)" else "+ RANK UP",
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontSize = 20.sp,
-              letterSpacing = 0.8.sp,
-              color = if (isMax) Color(0xFF8FA8BE) else palette.onAccent
-            )
-          )
         }
       }
     }
+  }
+}
+
+@Composable
+private fun DossierEventNoteBlock(
+  note: String,
+  isP3: Boolean,
+  modifier: Modifier = Modifier
+) {
+  val palette = LocalPersonaPalette.current
+  val displayNote = note.ifBlank {
+    "You spent time together. The bond between you has grown slightly deeper..."
+  }
+  Box(
+    modifier = modifier
+      .clip(RoundedCornerShape(4.dp))
+      .background(if (isP3) Color(0x3D021034) else palette.dialogueBg)
+      .then(
+        if (isP3) Modifier else Modifier.border(2.dp, palette.dialogueBorder, RoundedCornerShape(4.dp))
+      )
+      .padding(horizontal = 12.dp, vertical = 10.dp)
+  ) {
+    Text(
+      text = displayNote,
+      style = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        color = if (isP3) Color.White else palette.dialogueText,
+        shadow = if (isP3) {
+          Shadow(color = Color(0xAA010A24), offset = Offset(1f, 2f), blurRadius = 4f)
+        } else {
+          null
+        }
+      )
+    )
+  }
+}
+
+@Composable
+private fun DossierBioBlock(
+  name: String,
+  description: String,
+  isP3: Boolean,
+  modifier: Modifier = Modifier
+) {
+  val palette = LocalPersonaPalette.current
+  Column(
+    modifier = modifier
+      .graphicsLayer {
+        if (isP3) rotationZ = -1.2f
+      }
+      .shadow(6.dp, RoundedCornerShape(2.dp))
+      .clip(RoundedCornerShape(2.dp))
+      .background(if (isP3) Color(0xFF030D2E) else palette.charCardBg)
+      .border(2.dp, if (isP3) Color(0xFF00B4F0) else palette.charCardBorder, RoundedCornerShape(2.dp))
+      .padding(horizontal = 14.dp, vertical = 12.dp)
+  ) {
+    Text(
+      text = name,
+      style = TextStyle(
+        fontFamily = PlayfairFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontStyle = FontStyle.Italic,
+        fontSize = 24.sp,
+        color = if (isP3) Color(0xFF00E5FF) else if (palette.mode == PersonaThemeMode.P4) Color(0xFFD97706) else palette.accentMain
+      )
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+      text = description.ifBlank { "A companion profile registered in your bonds..." },
+      style = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        color = if (isP3) Color.White else palette.textMuted
+      )
+    )
   }
 }
 

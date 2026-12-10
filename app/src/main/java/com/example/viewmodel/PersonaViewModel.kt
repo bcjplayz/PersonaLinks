@@ -175,7 +175,12 @@ class PersonaViewModel(
       BondSortOption.RECENT -> filtered.sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
       BondSortOption.RANK_DESC -> filtered.sortedByDescending { it.rankInt }
       BondSortOption.RANK_ASC -> filtered.sortedBy { it.rankInt }
-      BondSortOption.ARCANA -> filtered.sortedBy { it.arcana }
+      BondSortOption.ARCANA -> filtered.sortedWith(
+        compareBy<SocialLink> { link ->
+          val idx = com.example.model.ARCANAS.indexOfFirst { it.name.equals(link.arcana, ignoreCase = true) }
+          if (idx >= 0) idx else Int.MAX_VALUE
+        }.thenBy { it.name.lowercase() }
+      )
     }
   }.stateIn(
     scope = viewModelScope,
@@ -230,6 +235,11 @@ class PersonaViewModel(
 
   fun openDetail(linkId: String) {
     soundEngine.playMenuOpen()
+    _activeDetailId.value = linkId
+  }
+
+  fun switchDetail(linkId: String) {
+    soundEngine.playUiSwitch()
     _activeDetailId.value = linkId
   }
 

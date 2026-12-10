@@ -173,7 +173,6 @@ fun SLinkMainApp(
   val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
   val linksState by viewModel.socialLinksState.collectAsStateWithLifecycle()
   val filteredLinks by viewModel.filteredLinks.collectAsStateWithLifecycle()
-  val recentLinks by viewModel.recentLinks.collectAsStateWithLifecycle()
   val statsMap by viewModel.activeThemeStats.collectAsStateWithLifecycle()
   val activeDetailLink by viewModel.activeDetailLink.collectAsStateWithLifecycle()
   val contractCeremony by viewModel.contractCeremony.collectAsStateWithLifecycle()
@@ -269,13 +268,18 @@ fun SLinkMainApp(
             MainTab.STATUS -> StatusHomeScreen(
               themeMode = themeMode,
               statsMap = statsMap,
-              recentLinks = recentLinks,
+              allLinks = filteredLinks,
               linksState = linksState,
+              searchQuery = searchQuery,
+              sortOption = sortOption,
+              onSearchChange = { viewModel.updateSearchQuery(it) },
+              onSortChange = { viewModel.updateSortOption(it) },
               onQuickAddClick = {
                 viewModel.playMenuOpen()
                 editingBond = null
                 bondDialogVisible = true
               },
+              onOpenStatsClick = { viewModel.selectTab(MainTab.STATS) },
               onBondClick = { viewModel.openDetail(it.id) }
             )
 
@@ -351,6 +355,11 @@ fun SLinkMainApp(
 
       // Full-screen Companion Dossier
       activeDetailLink?.let { link ->
+        val navList = filteredLinks.takeIf { it.any { item -> item.id == link.id } }
+          ?: ((linksState as? com.example.model.UiState.Success)?.data ?: emptyList())
+        val currentIdx = navList.indexOfFirst { it.id == link.id }
+        val hasMultiple = navList.size > 1 && currentIdx >= 0
+
         CompanionDossierOverlay(
           link = link,
           onBack = { viewModel.closeDetail() },
@@ -364,7 +373,19 @@ fun SLinkMainApp(
             confirmSeverBond = link
           },
           onContractVow = { viewModel.playContractVow(link.arcana, isMaxRank = link.rankInt >= 10) },
-          onRankUp = { viewModel.triggerRankUp(link) }
+          onRankUp = { viewModel.triggerRankUp(link) },
+          onPrevLink = if (hasMultiple) {
+            {
+              val prevIdx = (currentIdx - 1 + navList.size) % navList.size
+              viewModel.switchDetail(navList[prevIdx].id)
+            }
+          } else null,
+          onNextLink = if (hasMultiple) {
+            {
+              val nextIdx = (currentIdx + 1) % navList.size
+              viewModel.switchDetail(navList[nextIdx].id)
+            }
+          } else null
         )
       }
 
