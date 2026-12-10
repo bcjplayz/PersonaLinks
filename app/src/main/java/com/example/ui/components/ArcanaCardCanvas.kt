@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -48,6 +49,7 @@ fun ArcanaCardCanvas(
   modifier: Modifier = Modifier,
   borderWidth: Dp = 2.dp,
   cornerRadius: Dp = 4.dp,
+  colorFilter: ColorFilter? = null,
   @Suppress("UNUSED_PARAMETER") compact: Boolean = false
 ) {
   val context = LocalContext.current
@@ -91,7 +93,8 @@ fun ArcanaCardCanvas(
         width = size.width.roundToInt().coerceAtLeast(1),
         height = size.height.roundToInt().coerceAtLeast(1)
       ),
-      filterQuality = FilterQuality.High
+      filterQuality = FilterQuality.High,
+      colorFilter = colorFilter
     )
   }
 }

@@ -65,6 +65,7 @@ import com.example.model.MainTab
 import com.example.model.SocialLink
 import com.example.ui.components.AddEditBondDialog
 import com.example.ui.components.AddStatTaskDialog
+import com.example.ui.components.BrokenBondCinematicOverlay
 import com.example.ui.components.CompanionDossierOverlay
 import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.ContractAwakeningOverlay
@@ -175,6 +176,7 @@ fun SLinkMainApp(
   val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
   val linksState by viewModel.socialLinksState.collectAsStateWithLifecycle()
   val filteredLinks by viewModel.filteredLinks.collectAsStateWithLifecycle()
+  val recentLinks by viewModel.recentLinks.collectAsStateWithLifecycle()
   val statsMap by viewModel.activeThemeStats.collectAsStateWithLifecycle()
   val statTasks by viewModel.activeThemeTasks.collectAsStateWithLifecycle()
   val activeStatPulse by viewModel.lastStatPulse.collectAsStateWithLifecycle()
@@ -182,6 +184,7 @@ fun SLinkMainApp(
   val contractCeremony by viewModel.contractCeremony.collectAsStateWithLifecycle()
   val rankUpCelebration by viewModel.rankUpCelebration.collectAsStateWithLifecycle()
   val reverseCelebration by viewModel.reverseCelebration.collectAsStateWithLifecycle()
+  val brokenCelebration by viewModel.brokenCelebration.collectAsStateWithLifecycle()
   val eventMemoryTarget by viewModel.eventMemoryTarget.collectAsStateWithLifecycle()
   val timeSlashPeriod by viewModel.timeSlashPeriod.collectAsStateWithLifecycle()
   val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
@@ -301,18 +304,15 @@ fun SLinkMainApp(
             MainTab.STATUS -> StatusHomeScreen(
               themeMode = themeMode,
               statsMap = statsMap,
-              allLinks = filteredLinks,
+              recentLinks = recentLinks,
               linksState = linksState,
-              searchQuery = searchQuery,
-              sortOption = sortOption,
-              onSearchChange = { viewModel.updateSearchQuery(it) },
-              onSortChange = { viewModel.updateSortOption(it) },
               onQuickAddClick = {
                 viewModel.playMenuOpen()
                 editingBond = null
                 bondDialogVisible = true
               },
               onOpenStatsClick = { viewModel.selectTab(MainTab.STATS) },
+              onViewAllBondsClick = { viewModel.selectTab(MainTab.BONDS) },
               onBondClick = { viewModel.openDetail(it.id) }
             )
 
@@ -459,6 +459,14 @@ fun SLinkMainApp(
         )
       }
 
+      // Broken Social Link Severing Animation Overlay
+      brokenCelebration?.let { celebration ->
+        BrokenBondCinematicOverlay(
+          celebration = celebration,
+          onContinue = { viewModel.dismissBrokenSplash() }
+        )
+      }
+
       // P3R Diagonal Slash Time-Change Transition
       TimeTransitionOverlay(period = timeSlashPeriod)
 
@@ -534,7 +542,7 @@ fun SLinkMainApp(
           },
           onConfirm = {
             confirmSeverBond = null
-            viewModel.severBond(target.id)
+            viewModel.severBond(target)
           }
         )
       }

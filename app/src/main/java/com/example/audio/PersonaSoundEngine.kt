@@ -293,6 +293,22 @@ class PersonaSoundEngine(context: Context) {
     reverseJob?.cancel()
   }
 
+  fun startSeverBond() {
+    if (!sfxEnabled) return
+    reverseJob?.cancel()
+    reverseJob = scope.launch {
+      playSfx(SfxId.CARD, 0.9f)
+      delay(460L)
+      playSfx(SfxId.STREAK, 1.0f)
+      delay(90L)
+      playSfx(SfxId.BACK, 0.95f)
+    }
+  }
+
+  fun stopSeverBond() {
+    reverseJob?.cancel()
+  }
+
   fun playReconcileBond() {
     if (!sfxEnabled) return
     reverseJob?.cancel()

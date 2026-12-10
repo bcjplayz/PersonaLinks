@@ -60,6 +60,14 @@ data class ReverseCelebration(
   val name: String
 )
 
+data class BrokenBondCelebration(
+  val linkId: String,
+  val rank: Int,
+  val arcana: String,
+  val role: String,
+  val name: String
+)
+
 class PersonaViewModel(
   private val repository: PersonaRepository,
   private val soundEngine: PersonaSoundEngine,
@@ -86,6 +94,9 @@ class PersonaViewModel(
 
   private val _reverseCelebration = MutableStateFlow<ReverseCelebration?>(null)
   val reverseCelebration: StateFlow<ReverseCelebration?> = _reverseCelebration.asStateFlow()
+
+  private val _brokenCelebration = MutableStateFlow<BrokenBondCelebration?>(null)
+  val brokenCelebration: StateFlow<BrokenBondCelebration?> = _brokenCelebration.asStateFlow()
 
   private val _eventMemoryTarget = MutableStateFlow<RankUpCelebration?>(null)
   val eventMemoryTarget: StateFlow<RankUpCelebration?> = _eventMemoryTarget.asStateFlow()
@@ -374,20 +385,36 @@ class PersonaViewModel(
     }
   }
 
-  fun severBond(linkId: String) {
-    soundEngine.playUiBack()
+  fun severBond(link: SocialLink) {
+    soundEngine.playUiPress()
     viewModelScope.launch {
-      repository.deleteSocialLink(currentUserId, linkId)
+      repository.deleteSocialLink(currentUserId, link.id)
         .onSuccess {
-          if (_activeDetailId.value == linkId) {
+          if (_activeDetailId.value == link.id) {
             _activeDetailId.value = null
           }
-          showToast("BOND SEVERED")
+          soundEngine.startSeverBond()
+          _brokenCelebration.value = BrokenBondCelebration(
+            linkId = link.id,
+            rank = link.rankInt,
+            arcana = link.arcana,
+            role = link.role.ifBlank { "Companion" },
+            name = link.name
+          )
         }
         .onFailure {
+          soundEngine.playUiBack()
           showToast(it.localizedMessage ?: "Failed to sever bond")
         }
     }
+  }
+
+  fun dismissBrokenSplash() {
+    if (_brokenCelebration.value == null) return
+    _brokenCelebration.value = null
+    soundEngine.stopSeverBond()
+    soundEngine.playUiPress()
+    showToast("BOND SEVERED")
   }
 
   fun triggerRankUp(link: SocialLink) {
@@ -823,9 +850,11 @@ class PersonaViewModel(
   fun resetAllData() {
     _rankUpCelebration.value = null
     _reverseCelebration.value = null
+    _brokenCelebration.value = null
     _contractCeremony.value = null
     _eventMemoryTarget.value = null
     soundEngine.stopReverseBond()
+    soundEngine.stopSeverBond()
     soundEngine.stopContractAudio()
     viewModelScope.launch {
       repository.resetAllUserData(currentUserId)

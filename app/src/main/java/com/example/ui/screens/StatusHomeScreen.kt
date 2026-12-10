@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,38 +15,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -57,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.model.BondSortOption
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStat
@@ -69,29 +55,49 @@ import com.example.ui.components.SocialLinkRowCard
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
+import com.example.ui.theme.P4Accent
+import com.example.ui.theme.P5Accent
 import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.SeverDangerRed
 
 @Composable
 fun StatusHomeScreen(
   themeMode: PersonaThemeMode,
   statsMap: Map<String, SocialStat>,
-  allLinks: List<SocialLink>,
+  recentLinks: List<SocialLink>,
   linksState: UiState<List<SocialLink>>,
-  searchQuery: String,
-  sortOption: BondSortOption,
-  onSearchChange: (String) -> Unit,
-  onSortChange: (BondSortOption) -> Unit,
   onQuickAddClick: () -> Unit,
   onOpenStatsClick: () -> Unit,
+  onViewAllBondsClick: () -> Unit,
   onBondClick: (SocialLink) -> Unit,
   modifier: Modifier = Modifier
 ) {
   val palette = LocalPersonaPalette.current
-  var sortMenuExpanded by remember { mutableStateOf(false) }
-  var searchOpen by remember { mutableStateOf(searchQuery.isNotBlank()) }
   val isP3 = palette.mode == PersonaThemeMode.P3
+  val isP4 = palette.mode == PersonaThemeMode.P4
 
   val statDefs = remember(themeMode) { SocialStatsCatalog.definitionsFor(themeMode) }
+  val allLinks = (linksState as? UiState.Success)?.data ?: emptyList()
+  val activeCount = allLinks.size
+  val maxedCount = remember(allLinks) { allLinks.count { it.rankInt >= 10 } }
+  val reversedCount = remember(allLinks) { allLinks.count { it.reversed } }
+
+  val cardSurface = when {
+    isP3 -> Color(0xD803103D)
+    else -> palette.cardBackground
+  }
+  val subSurface = when {
+    isP3 -> Color(0xCC010A29)
+    isP4 -> Color(0xFFFFF8DF)
+    else -> Color(0xFF17171B)
+  }
+  val primaryTextColor = if (isP3) Color.White else palette.textMain
+  val secondaryTextColor = if (isP3) Color(0xFFD0E7FF) else palette.textMuted
+  val accentHighlight = when {
+    isP3 -> P3Accent
+    isP4 -> P4Accent
+    else -> P5Accent
+  }
 
   P3RListBackdrop(modifier = modifier) {
     Box(
@@ -102,10 +108,10 @@ fun StatusHomeScreen(
         modifier = Modifier
           .fillMaxSize()
           .widthIn(max = 620.dp),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-        // P3R "LIST" Top Bar with Sort + Search + Quick Add
+        // Distinct Home Command Header
         item {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -113,135 +119,17 @@ fun StatusHomeScreen(
             verticalAlignment = Alignment.CenterVertically
           ) {
             PersonaSectionHeader(
-              title = "List",
-              subtitle = if (linksState is UiState.Success) "${linksState.data.size} Active" else "",
+              title = "Home",
+              subtitle = "${themeMode.displayName} Overview",
               modifier = Modifier.weight(1f)
             )
 
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              // Sort selector pill
-              Box {
-                Row(
-                  modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(if (isP3) Color(0xCC03103D) else palette.cardBackground)
-                    .border(1.5.dp, palette.borderColor, RoundedCornerShape(3.dp))
-                    .clickable(role = Role.DropdownList) { sortMenuExpanded = true }
-                    .minimumInteractiveComponentSize()
-                    .padding(horizontal = 10.dp),
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    text = sortOption.label.uppercase(),
-                    style = TextStyle(
-                      fontFamily = AntonFontFamily,
-                      fontSize = 13.sp,
-                      letterSpacing = 0.4.sp,
-                      color = if (isP3) Color.White else palette.textMain
-                    )
-                  )
-                  Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Sort Social Links",
-                    tint = palette.accentMain,
-                    modifier = Modifier.size(18.dp)
-                  )
-                }
-
-                DropdownMenu(
-                  expanded = sortMenuExpanded,
-                  onDismissRequest = { sortMenuExpanded = false }
-                ) {
-                  BondSortOption.entries.forEach { option ->
-                    DropdownMenuItem(
-                      text = { Text(option.label) },
-                      onClick = {
-                        sortMenuExpanded = false
-                        onSortChange(option)
-                      }
-                    )
-                  }
-                }
-              }
-
-              // Toggle Search icon button
-              IconButton(
-                onClick = {
-                  if (searchOpen && searchQuery.isNotBlank()) {
-                    onSearchChange("")
-                  }
-                  searchOpen = !searchOpen
-                },
-                modifier = Modifier
-                  .size(48.dp)
-                  .clip(RoundedCornerShape(3.dp))
-                  .background(if (isP3) Color(0xCC03103D) else palette.cardBackground)
-                  .border(1.5.dp, palette.borderColor, RoundedCornerShape(3.dp))
-                  .testTag("home_search_toggle")
-              ) {
-                Icon(
-                  imageVector = if (searchOpen) Icons.Default.Close else Icons.Default.Search,
-                  contentDescription = if (searchOpen) "Close search" else "Search Social Links",
-                  tint = palette.accentMain
-                )
-              }
-            }
-          }
-        }
-
-        // Collapsible quick search bar
-        item {
-          AnimatedVisibility(visible = searchOpen) {
-            OutlinedTextField(
-              value = searchQuery,
-              onValueChange = onSearchChange,
-              placeholder = {
-                Text(
-                  text = "Filter by name, arcana, or club...",
-                  color = palette.textMuted,
-                  maxLines = 1
-                )
-              },
-              leadingIcon = {
-                Icon(
-                  imageVector = Icons.Default.Search,
-                  contentDescription = null,
-                  tint = palette.accentMain
-                )
-              },
-              singleLine = true,
-              colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = palette.inputBg,
-                unfocusedContainerColor = palette.inputBg,
-                focusedTextColor = palette.inputText,
-                unfocusedTextColor = palette.inputText,
-                focusedBorderColor = palette.accentMain,
-                unfocusedBorderColor = palette.borderColor
-              ),
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 2.dp)
-                .testTag("home_search_input")
-            )
-          }
-        }
-
-        // Compact P3R Quick-Add + Social Stats Aptitude Pill Row
-        item {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
+            // Quick "+ NEW LINK" button
             Row(
               modifier = Modifier
                 .heightIn(min = 48.dp)
                 .graphicsLayer {
-                  if (isP3) rotationZ = -0.6f
+                  if (isP3) rotationZ = -0.8f
                 }
                 .clip(RoundedCornerShape(3.dp))
                 .background(palette.accentMain)
@@ -269,77 +157,280 @@ fun StatusHomeScreen(
                 )
               )
             }
+          }
+        }
 
-            // Compact Social Aptitudes Strip (links straight to Stats radar tab)
+        // Bonds Summary Strip (Active / Maxed / Reversed)
+        item {
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(4.dp))
+              .background(cardSurface)
+              .border(1.8.dp, palette.borderColor, RoundedCornerShape(4.dp))
+              .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
             Row(
-              modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(if (isP3) Color(0xCC02113B) else palette.cardBackground)
-                .border(1.5.dp, palette.borderColor.copy(alpha = 0.7f), RoundedCornerShape(3.dp))
-                .clickable(
-                  role = Role.Button,
-                  onClickLabel = "Open Social Stats chart",
-                  onClick = onOpenStatsClick
-                )
-                .minimumInteractiveComponentSize()
-                .padding(horizontal = 10.dp, vertical = 6.dp)
-                .testTag("home_stats_pill"),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
             ) {
               Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                statDefs.take(3).forEach { def ->
-                  val rank = (statsMap[def.name]?.rankInt ?: 1).coerceIn(1, def.maxRank)
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                      text = def.name.take(3).uppercase(),
-                      style = TextStyle(
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 10.sp,
-                        color = if (isP3) P3Accent else palette.accentMain
-                      )
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                      text = if (rank >= def.maxRank) "M" else "$rank",
-                      style = TextStyle(
-                        fontFamily = AntonFontFamily,
-                        fontStyle = FontStyle.Italic,
-                        fontSize = 14.sp,
-                        color = if (isP3) Color.White else palette.textMain
-                      )
-                    )
-                  }
-                }
+                Icon(
+                  imageVector = Icons.Default.Group,
+                  contentDescription = null,
+                  tint = accentHighlight,
+                  modifier = Modifier.size(18.dp)
+                )
+                Text(
+                  text = "SOCIAL LINK SUMMARY",
+                  style = TextStyle(
+                    fontFamily = AntonFontFamily,
+                    fontSize = 15.sp,
+                    letterSpacing = 0.8.sp,
+                    color = primaryTextColor
+                  )
+                )
               }
-              Text(
-                text = "STATS ›",
-                style = TextStyle(
-                  fontFamily = AntonFontFamily,
-                  fontSize = 12.sp,
-                  color = palette.textMuted
-                ),
-                maxLines = 1
+
+              Row(
+                modifier = Modifier
+                  .heightIn(min = 48.dp)
+                  .clip(RoundedCornerShape(3.dp))
+                  .clickable(role = Role.Button, onClick = onViewAllBondsClick)
+                  .minimumInteractiveComponentSize()
+                  .padding(horizontal = 8.dp)
+                  .testTag("home_view_all_bonds_btn"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Text(
+                  text = "ALL BONDS",
+                  style = TextStyle(
+                    fontFamily = AntonFontFamily,
+                    fontSize = 13.sp,
+                    letterSpacing = 0.5.sp,
+                    color = accentHighlight
+                  )
+                )
+                Icon(
+                  imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                  contentDescription = "View all bonds",
+                  tint = accentHighlight,
+                  modifier = Modifier.size(16.dp)
+                )
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              HomeMetricTile(
+                label = "ACTIVE",
+                value = "$activeCount",
+                valueColor = primaryTextColor,
+                labelColor = secondaryTextColor,
+                bgColor = subSurface,
+                borderColor = palette.borderColor.copy(alpha = 0.55f),
+                modifier = Modifier.weight(1f)
+              )
+              HomeMetricTile(
+                label = "MAXED",
+                value = "$maxedCount",
+                valueColor = if (maxedCount > 0) accentHighlight else primaryTextColor,
+                labelColor = secondaryTextColor,
+                bgColor = subSurface,
+                borderColor = palette.borderColor.copy(alpha = 0.55f),
+                modifier = Modifier.weight(1f)
+              )
+              HomeMetricTile(
+                label = "REVERSED",
+                value = "$reversedCount",
+                valueColor = if (reversedCount > 0) SeverDangerRed else secondaryTextColor,
+                labelColor = secondaryTextColor,
+                bgColor = subSurface,
+                borderColor = if (reversedCount > 0) SeverDangerRed.copy(alpha = 0.8f) else palette.borderColor.copy(alpha = 0.55f),
+                modifier = Modifier.weight(1f)
               )
             }
           }
         }
 
-        // Social Links Stack (Image 1 LIST)
+        // Social Stats Snapshot Card (clickable -> Stats tab)
+        item {
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(4.dp))
+              .background(cardSurface)
+              .border(1.8.dp, palette.borderColor, RoundedCornerShape(4.dp))
+              .clickable(
+                role = Role.Button,
+                onClickLabel = "Open Social Stats screen",
+                onClick = onOpenStatsClick
+              )
+              .minimumInteractiveComponentSize()
+              .padding(12.dp)
+              .testTag("home_stats_pill"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Star,
+                  contentDescription = null,
+                  tint = accentHighlight,
+                  modifier = Modifier.size(18.dp)
+                )
+                Text(
+                  text = "SOCIAL PARAMETERS",
+                  style = TextStyle(
+                    fontFamily = AntonFontFamily,
+                    fontSize = 15.sp,
+                    letterSpacing = 0.8.sp,
+                    color = primaryTextColor
+                  )
+                )
+              }
+
+              Text(
+                text = "TRAIN & TASKS ›",
+                style = TextStyle(
+                  fontFamily = AntonFontFamily,
+                  fontSize = 12.sp,
+                  letterSpacing = 0.5.sp,
+                  color = accentHighlight
+                )
+              )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              statDefs.forEach { def ->
+                val stat = statsMap[def.name]
+                val rank = (stat?.rankInt ?: 1).coerceIn(1, def.maxRank)
+                val isMax = rank >= def.maxRank
+                val rankLabel = def.titles.getOrElse((rank - 1).coerceIn(0, (def.titles.size - 1).coerceAtLeast(0))) { "Rank $rank" }
+                val progress = if (isMax) 1f else {
+                  val pts = (stat?.pointsInt ?: 0).coerceAtLeast(0)
+                  val needed = def.pointsNeededForRank(rank).coerceAtLeast(1)
+                  (pts.toFloat() / needed.toFloat()).coerceIn(0f, 1f)
+                }
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  Text(
+                    text = def.name.uppercase(),
+                    style = TextStyle(
+                      fontFamily = PlusJakartaFontFamily,
+                      fontWeight = FontWeight.ExtraBold,
+                      fontSize = 11.sp,
+                      color = primaryTextColor
+                    ),
+                    modifier = Modifier.widthIn(min = 84.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+
+                  Box(
+                    modifier = Modifier
+                      .weight(1f)
+                      .height(7.dp)
+                      .clip(RoundedCornerShape(3.dp))
+                      .background(subSurface)
+                      .border(1.dp, palette.borderColor.copy(alpha = 0.35f), RoundedCornerShape(3.dp))
+                  ) {
+                    Box(
+                      modifier = Modifier
+                        .fillMaxSize()
+                        .fillMaxWidth(if (isMax) 1f else (progress.coerceAtLeast(0.06f)))
+                        .background(if (isMax) accentHighlight else palette.accentMain)
+                    )
+                  }
+
+                  Text(
+                    text = if (isMax) "MAX" else "LV.$rank",
+                    style = TextStyle(
+                      fontFamily = AntonFontFamily,
+                      fontStyle = FontStyle.Italic,
+                      fontSize = 13.sp,
+                      color = if (isMax) accentHighlight else primaryTextColor
+                    ),
+                    modifier = Modifier.widthIn(min = 34.dp)
+                  )
+
+                  Text(
+                    text = rankLabel,
+                    style = TextStyle(
+                      fontFamily = PlusJakartaFontFamily,
+                      fontWeight = FontWeight.SemiBold,
+                      fontSize = 11.sp,
+                      color = secondaryTextColor
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 90.dp)
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        // Recent Bonds Section Header
+        item {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "RECENT BONDS",
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontStyle = FontStyle.Italic,
+                fontSize = 18.sp,
+                letterSpacing = 0.8.sp,
+                color = primaryTextColor
+              )
+            )
+            if (activeCount > 0) {
+              Text(
+                text = "Showing ${recentLinks.size} of $activeCount",
+                style = TextStyle(
+                  fontFamily = PlusJakartaFontFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 12.sp,
+                  color = secondaryTextColor
+                )
+              )
+            }
+          }
+        }
+
         when (linksState) {
           is UiState.Loading -> {
             item {
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .padding(vertical = 32.dp),
+                  .padding(vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
               ) {
                 CircularProgressIndicator(color = palette.accentMain)
@@ -359,42 +450,37 @@ fun StatusHomeScreen(
             }
           }
           is UiState.Success -> {
-            if (allLinks.isEmpty()) {
+            if (recentLinks.isEmpty()) {
               item {
                 Column(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 18.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (isP3) Color(0xD903103D) else palette.cardBackground)
+                    .background(cardSurface)
                     .border(1.8.dp, palette.borderColor, RoundedCornerShape(4.dp))
                     .padding(18.dp)
                     .testTag("empty_recent_bonds"),
                   verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                   Text(
-                    text = if (searchQuery.isBlank()) "NO SOCIAL LINKS FORMED YET" else "NO MATCHING SOCIAL LINKS",
+                    text = "NO SOCIAL LINKS FORMED YET",
                     style = TextStyle(
                       fontFamily = AntonFontFamily,
                       fontStyle = FontStyle.Italic,
                       fontSize = 20.sp,
-                      color = if (isP3) P3Accent else palette.accentMain
+                      color = accentHighlight
                     )
                   )
                   Text(
-                    text = if (searchQuery.isBlank()) {
-                      "Tap NEW LINK above to establish your first Arcana bond."
-                    } else {
-                      "No Social Links match \"$searchQuery\"."
-                    },
+                    text = "Tap NEW LINK above to establish your first Arcana bond.",
                     style = MaterialTheme.typography.bodyMedium.copy(
-                      color = if (isP3) Color.White else palette.textMain
+                      color = primaryTextColor
                     )
                   )
                 }
               }
             } else {
-              itemsIndexed(allLinks, key = { _, item -> item.id }) { idx, link ->
+              itemsIndexed(recentLinks, key = { _, item -> item.id }) { idx, link ->
                 SocialLinkRowCard(
                   link = link,
                   onClick = { onBondClick(link) },
@@ -403,62 +489,37 @@ fun StatusHomeScreen(
                 )
               }
 
-              // Image 1 P3R bottom-right guide prompt
-              item {
-                Spacer(modifier = Modifier.height(6.dp))
-                Column(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, end = 4.dp),
-                  horizontalAlignment = Alignment.End
-                ) {
-                  Text(
-                    text = "Whose S. Link do you want to view?",
-                    style = TextStyle(
-                      fontFamily = PlusJakartaFontFamily,
-                      fontWeight = FontWeight.Bold,
-                      fontSize = 14.sp,
-                      color = if (isP3) Color.White else palette.textMain,
-                      shadow = Shadow(
-                        color = Color(0xCC010A24),
-                        offset = Offset(2f, 2f),
-                        blurRadius = 4f
-                      )
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  Spacer(modifier = Modifier.height(4.dp))
+              if (activeCount > recentLinks.size) {
+                item {
                   Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .heightIn(min = 48.dp)
+                      .clip(RoundedCornerShape(4.dp))
+                      .background(cardSurface)
+                      .border(1.5.dp, accentHighlight.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                      .clickable(role = Role.Button, onClick = onViewAllBondsClick)
+                      .minimumInteractiveComponentSize()
+                      .padding(horizontal = 14.dp, vertical = 10.dp)
+                      .testTag("home_footer_view_all"),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                   ) {
-                    Box(
-                      modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(if (isP3) Color(0xAA021032) else palette.cardBackground)
-                        .border(1.5.dp, Color(0xFFA2EE00), CircleShape),
-                      contentAlignment = Alignment.Center
-                    ) {
-                      Text(
-                        text = "A",
-                        style = TextStyle(
-                          fontFamily = PlusJakartaFontFamily,
-                          fontWeight = FontWeight.ExtraBold,
-                          fontSize = 10.sp,
-                          color = Color(0xFFA2EE00)
-                        )
-                      )
-                    }
                     Text(
-                      text = "Tap any link to view dossier",
+                      text = "VIEW ALL $activeCount BONDS IN DIRECTORY",
                       style = TextStyle(
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = if (isP3) Color(0xFFE0F6FF) else palette.textMuted
+                        fontFamily = AntonFontFamily,
+                        fontSize = 14.sp,
+                        letterSpacing = 0.6.sp,
+                        color = accentHighlight
                       )
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Icon(
+                      imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                      contentDescription = null,
+                      tint = accentHighlight,
+                      modifier = Modifier.size(16.dp)
                     )
                   }
                 }
@@ -468,5 +529,46 @@ fun StatusHomeScreen(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun HomeMetricTile(
+  label: String,
+  value: String,
+  valueColor: Color,
+  labelColor: Color,
+  bgColor: Color,
+  borderColor: Color,
+  modifier: Modifier = Modifier
+) {
+  Column(
+    modifier = modifier
+      .clip(RoundedCornerShape(3.dp))
+      .background(bgColor)
+      .border(1.2.dp, borderColor, RoundedCornerShape(3.dp))
+      .padding(horizontal = 8.dp, vertical = 8.dp),
+    horizontalAlignment = Alignment.CenterHorizontally
+  ) {
+    Text(
+      text = value,
+      style = TextStyle(
+        fontFamily = AntonFontFamily,
+        fontStyle = FontStyle.Italic,
+        fontSize = 22.sp,
+        lineHeight = 24.sp,
+        color = valueColor
+      )
+    )
+    Text(
+      text = label,
+      style = TextStyle(
+        fontFamily = PlusJakartaFontFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontSize = 10.sp,
+        letterSpacing = 0.6.sp,
+        color = labelColor
+      )
+    )
   }
 }

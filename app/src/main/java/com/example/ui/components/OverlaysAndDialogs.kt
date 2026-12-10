@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -79,12 +80,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -117,6 +122,7 @@ import com.example.ui.theme.P3OnAccent
 import com.example.ui.theme.PlayfairFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SeverDangerRed
+import com.example.viewmodel.BrokenBondCelebration
 import com.example.viewmodel.ContractCeremonyMode
 import com.example.viewmodel.ContractCeremonyState
 import com.example.viewmodel.RankUpCelebration
@@ -1631,11 +1637,16 @@ fun ReverseBondCinematicOverlay(
 ) {
   BackHandler(onBack = onContinue)
 
-  val slashEnter = remember(celebration) { Animatable(0f) }
+  // Phase 1: Blue Mirage entrance (0..380ms)
+  val mirageEnter = remember(celebration) { Animatable(0f) }
+  // Phase 2: Blue -> Crimson corruption + jet-black slash + halo fade (380..920ms)
+  val corruptionProgress = remember(celebration) { Animatable(0f) }
   val flipRotationZ = remember(celebration) { Animatable(-9f) }
   val flipTwistY = remember(celebration) { Animatable(0f) }
-  val cardPunchScale = remember(celebration) { Animatable(0.86f) }
+  val cardPunchScale = remember(celebration) { Animatable(0.84f) }
+  // Phase 3: "Reverse!" stamp slam (880ms+)
   val stampEnter = remember(celebration) { Animatable(0f) }
+  val impactShake = remember(celebration) { Animatable(0f) }
 
   val infinite = rememberInfiniteTransition(label = "reverse_ambient")
   val driftPhase by infinite.animateFloat(
@@ -1649,42 +1660,62 @@ fun ReverseBondCinematicOverlay(
   )
 
   LaunchedEffect(celebration) {
-    slashEnter.snapTo(0f)
+    mirageEnter.snapTo(0f)
+    corruptionProgress.snapTo(0f)
     flipRotationZ.snapTo(-9f)
     flipTwistY.snapTo(0f)
-    cardPunchScale.snapTo(0.86f)
+    cardPunchScale.snapTo(0.84f)
     stampEnter.snapTo(0f)
+    impactShake.snapTo(0f)
 
-    launch { slashEnter.animateTo(1f, tween(280, easing = FastOutSlowInEasing)) }
+    // Phase 1: Opens like a genuine P3R Rank-Up screen (blue column, halo stars, upright card)
+    launch { mirageEnter.animateTo(1f, tween(260, easing = FastOutSlowInEasing)) }
     launch {
-      cardPunchScale.animateTo(1.08f, tween(240, easing = FastOutSlowInEasing))
+      cardPunchScale.animateTo(1.03f, tween(260, easing = FastOutSlowInEasing))
+      cardPunchScale.animateTo(1f, tween(140))
+    }
+
+    delay(380L)
+
+    // Phase 2: Crimson corruption sweeps over, stars fade, card flips 180 degrees upside down
+    launch { corruptionProgress.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+    launch {
+      cardPunchScale.animateTo(1.10f, tween(180, easing = FastOutSlowInEasing))
       cardPunchScale.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
     }
     launch {
-      flipTwistY.animateTo(28f, tween(260, easing = FastOutSlowInEasing))
-      flipTwistY.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+      flipTwistY.animateTo(32f, tween(240, easing = FastOutSlowInEasing))
+      flipTwistY.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
     }
     launch {
-      delay(90L)
+      delay(60L)
       flipRotationZ.animateTo(
         targetValue = 171f,
         animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessLow)
       )
     }
-    delay(240L)
-    stampEnter.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMedium))
+
+    delay(460L)
+
+    // Phase 3: "Reverse!" crimson stamp slams over the Rank number
+    launch {
+      impactShake.snapTo(1f)
+      impactShake.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
+    }
+    stampEnter.animateTo(1f, spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium))
   }
 
   val density = LocalDensity.current.density
+  val corrupt = corruptionProgress.value.coerceIn(0f, 1f)
+  val bgTop = lerp(Color(0xFF00112D), Color(0xFF420006), corrupt)
+  val bgMid = lerp(Color(0xFF00236E), Color(0xFF7A000C), corrupt)
+  val bgBot = lerp(Color(0xFF010D28), Color(0xFF220003), corrupt)
+  val haloAlpha = (mirageEnter.value * (1f - corrupt * 1.15f)).coerceIn(0f, 1f)
 
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
-      .background(
-        Brush.verticalGradient(
-          colors = listOf(Color(0xFF420006), Color(0xFF7A000C), Color(0xFF220003))
-        )
-      )
+      .background(Brush.verticalGradient(colors = listOf(bgTop, bgMid, bgBot)))
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
@@ -1699,67 +1730,112 @@ fun ReverseBondCinematicOverlay(
       (maxWidth * 0.42f).coerceIn(148.dp, 196.dp)
     }
     val cardHeight = cardWidth * 1.48f
+    val shakePx = impactShake.value * 5.dp.value * density * sin(impactShake.value * 24f)
 
-    // Crimson shards + sweeping diagonal jet-black ribbons (matching P3R Reverse! screen)
+    // Phase 1 blue mirage shapes cross-fading into Phase 2 crimson shards & jet-black diagonal slash
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
-      val p = slashEnter.value.coerceIn(0f, 1f)
+      val m = mirageEnter.value.coerceIn(0f, 1f)
+      val c = corrupt
       val drift = (driftPhase - 0.5f) * 14.dp.toPx()
 
-      // Scattered dark-crimson polygons
-      val shard1 = Path().apply {
-        moveTo(0f, h * 0.72f + drift)
-        lineTo(w * 0.14f, h * 0.68f + drift)
-        lineTo(w * 0.18f, h)
-        lineTo(0f, h)
-        close()
-      }
-      drawPath(shard1, color = Color(0xFF540008).copy(alpha = 0.85f * p))
-
-      val shard2 = Path().apply {
-        moveTo(w * 0.84f, h * 0.38f - drift)
-        lineTo(w, h * 0.44f - drift)
-        lineTo(w, h * 0.78f - drift)
-        lineTo(w * 0.78f, h * 0.68f - drift)
-        close()
-      }
-      drawPath(shard2, color = Color(0xFF4F0007).copy(alpha = 0.85f * p))
-
-      // Sweeping diagonal jet-black slash behind card & crossing center-right
-      val slashOffset = (1f - p) * -w * 0.35f
-      val blackSlash = Path().apply {
-        moveTo(0f, h * 0.12f + slashOffset)
-        lineTo(w * 0.88f, h * 0.52f)
-        lineTo(w * 0.24f, h * 0.66f)
-        lineTo(0f, h * 0.54f + slashOffset)
-        close()
-      }
-      drawPath(blackSlash, color = Color.Black.copy(alpha = 0.94f * p))
-
-      // Lower-center jet-black vertical/angled block behind Rank & Name
-      val lowerBlackSlash = Path().apply {
-        moveTo(w * 0.44f, h * 0.50f)
-        lineTo(w * 0.82f, h * 0.66f)
-        lineTo(w * 0.82f, h)
-        lineTo(w * 0.44f, h)
-        close()
-      }
-      drawPath(lowerBlackSlash, color = Color.Black.copy(alpha = 0.92f * p))
-
-      // Faint glowing crimson aura behind flipping card
+      // P3R vertical column behind card (shifts from royal blue to dark blood-crimson)
+      val colLeft = if (isLandscape) w * 0.11f else w * 0.22f
+      val colRight = if (isLandscape) w * 0.34f else w * 0.78f
       drawRect(
-        brush = Brush.radialGradient(
-          colors = listOf(Color(0x55FF0D1B).copy(alpha = 0.45f * p), Color.Transparent),
-          center = Offset(if (isLandscape) w * 0.25f else w * 0.5f, if (isLandscape) h * 0.50f else h * 0.34f),
-          radius = size.minDimension * 0.48f
-        )
+        color = lerp(Color(0xFF1A5AF0), Color(0xFF3E0006), c).copy(alpha = 0.88f * m),
+        topLeft = Offset(colLeft, 0f),
+        size = androidx.compose.ui.geometry.Size(colRight - colLeft, h * m)
       )
+
+      // Horizontal band behind rank info (shifts cyan -> black-crimson)
+      val bandTop = if (isLandscape) h * 0.56f else h * 0.59f
+      val bandBottom = if (isLandscape) h * 0.71f else h * 0.73f
+      drawRect(
+        color = lerp(Color(0xFF0099D6), Color(0xFF140003), c).copy(alpha = 0.86f * m),
+        topLeft = Offset(0f, bandTop),
+        size = androidx.compose.ui.geometry.Size(w * m, bandBottom - bandTop)
+      )
+
+      // Electric cobalt rank shard fading out as corruption hits
+      if (c < 0.99f) {
+        val rankShard = if (isLandscape) {
+          Path().apply {
+            moveTo(w * 0.38f, h * 0.35f)
+            lineTo(w * 0.59f, h * 0.43f)
+            lineTo(w * 0.47f, h * 0.86f)
+            lineTo(w * 0.25f, h * 0.76f)
+            close()
+          }
+        } else {
+          Path().apply {
+            moveTo(w * 0.26f, h * 0.44f)
+            lineTo(w * 0.62f, h * 0.50f)
+            lineTo(w * 0.48f, h * 0.83f)
+            lineTo(w * 0.12f, h * 0.77f)
+            close()
+          }
+        }
+        drawPath(rankShard, color = Color(0xFF002CFF).copy(alpha = 0.86f * m * (1f - c)))
+      }
+
+      if (c > 0.01f) {
+        // Scattered dark-crimson polygons
+        val shard1 = Path().apply {
+          moveTo(0f, h * 0.72f + drift)
+          lineTo(w * 0.16f, h * 0.67f + drift)
+          lineTo(w * 0.22f, h)
+          lineTo(0f, h)
+          close()
+        }
+        drawPath(shard1, color = Color(0xFF540008).copy(alpha = 0.88f * c))
+
+        val shard2 = Path().apply {
+          moveTo(w * 0.82f, h * 0.38f - drift)
+          lineTo(w, h * 0.44f - drift)
+          lineTo(w, h * 0.80f - drift)
+          lineTo(w * 0.74f, h * 0.68f - drift)
+          close()
+        }
+        drawPath(shard2, color = Color(0xFF4F0007).copy(alpha = 0.88f * c))
+
+        // Sweeping diagonal jet-black slash behind card & crossing center-right
+        val slashOffset = (1f - c) * -w * 0.45f
+        val blackSlash = Path().apply {
+          moveTo(0f, h * 0.10f + slashOffset)
+          lineTo(w * 0.90f, h * 0.52f)
+          lineTo(w * 0.24f, h * 0.68f)
+          lineTo(0f, h * 0.54f + slashOffset)
+          close()
+        }
+        drawPath(blackSlash, color = Color.Black.copy(alpha = 0.95f * c))
+
+        // Lower-center jet-black vertical/angled block behind Rank & Name
+        val lowerBlackSlash = Path().apply {
+          moveTo(w * 0.42f, h * 0.50f)
+          lineTo(w * 0.84f, h * 0.66f)
+          lineTo(w * 0.84f, h)
+          lineTo(w * 0.42f, h)
+          close()
+        }
+        drawPath(lowerBlackSlash, color = Color.Black.copy(alpha = 0.92f * c))
+
+        // Glowing crimson aura behind reversed card
+        drawRect(
+          brush = Brush.radialGradient(
+            colors = listOf(Color(0x66FF0D1B).copy(alpha = 0.5f * c), Color.Transparent),
+            center = Offset(if (isLandscape) w * 0.25f else w * 0.5f, if (isLandscape) h * 0.50f else h * 0.34f),
+            radius = size.minDimension * 0.48f
+          )
+        )
+      }
     }
 
     Box(
       modifier = Modifier
         .fillMaxSize()
+        .graphicsLayer { translationX = shakePx }
         .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
       if (isLandscape) {
@@ -1771,25 +1847,22 @@ fun ReverseBondCinematicOverlay(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.Center
         ) {
-          ArcanaCardCanvas(
+          ReverseCardWithFadingHalo(
             arcanaName = celebration.arcana,
-            borderWidth = 2.dp,
-            cornerRadius = 3.dp,
-            modifier = Modifier
-              .size(width = cardWidth, height = cardHeight)
-              .graphicsLayer {
-                rotationZ = flipRotationZ.value
-                rotationY = flipTwistY.value
-                scaleX = cardPunchScale.value
-                scaleY = cardPunchScale.value
-                cameraDistance = 14f * density
-                shadowElevation = 24f
-              }
+            rank = celebration.rank,
+            cardWidth = cardWidth,
+            cardHeight = cardHeight,
+            haloAlpha = haloAlpha,
+            flipRotationZ = flipRotationZ.value,
+            flipTwistY = flipTwistY.value,
+            cardScale = cardPunchScale.value
           )
-          Spacer(modifier = Modifier.width(12.dp))
+          Spacer(modifier = Modifier.width(10.dp))
           ReverseRankAndStampBlock(
             celebration = celebration,
             compact = false,
+            enterProgress = mirageEnter.value,
+            corruptionProgress = corrupt,
             stampProgress = stampEnter.value
           )
         }
@@ -1802,25 +1875,22 @@ fun ReverseBondCinematicOverlay(
             .padding(bottom = 36.dp),
           horizontalAlignment = Alignment.CenterHorizontally
         ) {
-          ArcanaCardCanvas(
+          ReverseCardWithFadingHalo(
             arcanaName = celebration.arcana,
-            borderWidth = 2.dp,
-            cornerRadius = 3.dp,
-            modifier = Modifier
-              .size(width = cardWidth, height = cardHeight)
-              .graphicsLayer {
-                rotationZ = flipRotationZ.value
-                rotationY = flipTwistY.value
-                scaleX = cardPunchScale.value
-                scaleY = cardPunchScale.value
-                cameraDistance = 14f * density
-                shadowElevation = 24f
-              }
+            rank = celebration.rank,
+            cardWidth = cardWidth,
+            cardHeight = cardHeight,
+            haloAlpha = haloAlpha,
+            flipRotationZ = flipRotationZ.value,
+            flipTwistY = flipTwistY.value,
+            cardScale = cardPunchScale.value
           )
-          Spacer(modifier = Modifier.height(14.dp))
+          Spacer(modifier = Modifier.height(6.dp))
           ReverseRankAndStampBlock(
             celebration = celebration,
             compact = true,
+            enterProgress = mirageEnter.value,
+            corruptionProgress = corrupt,
             stampProgress = stampEnter.value
           )
         }
@@ -1829,7 +1899,7 @@ fun ReverseBondCinematicOverlay(
       P3OkButton(
         onClick = onContinue,
         testTag = "btn_close_reverse",
-        badgeColor = Color(0xFFFF3A44),
+        badgeColor = lerp(Color(0xFFA2EE00), Color(0xFFFF3A44), corrupt),
         modifier = Modifier.align(Alignment.BottomEnd)
       )
     }
@@ -1837,9 +1907,73 @@ fun ReverseBondCinematicOverlay(
 }
 
 @Composable
+private fun ReverseCardWithFadingHalo(
+  arcanaName: String,
+  rank: Int,
+  cardWidth: Dp,
+  cardHeight: Dp,
+  haloAlpha: Float,
+  flipRotationZ: Float,
+  flipTwistY: Float,
+  cardScale: Float
+) {
+  val haloWidth = cardWidth * 1.62f
+  val haloHeight = cardHeight * 1.26f
+  val density = LocalDensity.current.density
+
+  Box(
+    modifier = Modifier.size(width = haloWidth, height = haloHeight),
+    contentAlignment = Alignment.Center
+  ) {
+    if (haloAlpha > 0.01f) {
+      Canvas(
+        modifier = Modifier
+          .fillMaxSize()
+          .alpha(haloAlpha)
+      ) {
+        drawHaloStars(
+          newRank = rank,
+          drawFilledOnly = false,
+          cardW = cardWidth.toPx(),
+          cardH = cardHeight.toPx(),
+          newStarScale = 1f,
+          shockwaveProgress = 0f
+        )
+        drawHaloStars(
+          newRank = rank,
+          drawFilledOnly = true,
+          cardW = cardWidth.toPx(),
+          cardH = cardHeight.toPx(),
+          newStarScale = 1f,
+          shockwaveProgress = 0f
+        )
+      }
+    }
+
+    ArcanaCardCanvas(
+      arcanaName = arcanaName,
+      borderWidth = 2.dp,
+      cornerRadius = 3.dp,
+      modifier = Modifier
+        .size(width = cardWidth, height = cardHeight)
+        .graphicsLayer {
+          rotationZ = flipRotationZ
+          rotationY = flipTwistY
+          scaleX = cardScale
+          scaleY = cardScale
+          cameraDistance = 14f * density
+          shadowElevation = 24f
+        }
+    )
+  }
+}
+
+@Composable
 private fun ReverseRankAndStampBlock(
   celebration: ReverseCelebration,
   compact: Boolean,
+  enterProgress: Float,
+  corruptionProgress: Float,
   stampProgress: Float
 ) {
   val isDoubleDigit = celebration.rank >= 10
@@ -1855,10 +1989,11 @@ private fun ReverseRankAndStampBlock(
     compact -> 38.sp
     else -> 46.sp
   }
-  val companionStyled = remember(celebration.name) {
+  val initialHighlightColor = lerp(Color(0xFF14CCFF), Color(0xFFFF1A24), corruptionProgress)
+  val companionStyled = remember(celebration.name, initialHighlightColor) {
     val clean = celebration.name.trim().ifBlank { "Companion" }
     buildAnnotatedString {
-      withStyle(SpanStyle(color = Color(0xFFFF1A24))) {
+      withStyle(SpanStyle(color = initialHighlightColor)) {
         append(clean.take(1))
       }
       if (clean.length > 1) {
@@ -1871,11 +2006,8 @@ private fun ReverseRankAndStampBlock(
 
   Box(
     modifier = Modifier.graphicsLayer {
-      val s = 0.88f + 0.12f * stampProgress
-      scaleX = s
-      scaleY = s
-      alpha = stampProgress.coerceIn(0f, 1f)
-      translationX = (1f - stampProgress) * 30f
+      alpha = enterProgress.coerceIn(0f, 1f)
+      translationX = (1f - enterProgress) * 28f
     }
   ) {
     Row(
@@ -1948,27 +2080,303 @@ private fun ReverseRankAndStampBlock(
       }
     }
 
-    // Slanted bright red "Reverse!" stamp overlapping the top of the Rank number
-    Text(
-      text = "Reverse!",
-      style = TextStyle(
-        fontFamily = AntonFontFamily,
-        fontStyle = FontStyle.Italic,
-        fontSize = stampSize,
-        lineHeight = stampSize,
-        color = Color(0xFFFF0D1B),
-        shadow = Shadow(
-          color = Color(0xCC000000),
-          offset = Offset(4f, 4f),
-          blurRadius = 6f
+    // Phase 3: Slanted bright crimson "Reverse!" stamp slamming over the Rank number
+    if (stampProgress > 0.01f) {
+      val stampScale = 1.48f - 0.48f * stampProgress
+      Text(
+        text = "Reverse!",
+        style = TextStyle(
+          fontFamily = AntonFontFamily,
+          fontStyle = FontStyle.Italic,
+          fontSize = stampSize,
+          lineHeight = stampSize,
+          color = Color(0xFFFF0D1B),
+          shadow = Shadow(
+            color = Color.Black,
+            offset = Offset(5f, 5f),
+            blurRadius = 6f
+          )
+        ),
+        modifier = Modifier
+          .align(Alignment.TopStart)
+          .padding(start = if (compact) 24.dp else 34.dp)
+          .graphicsLayer {
+            rotationZ = -9f
+            scaleX = stampScale
+            scaleY = stampScale
+            alpha = stampProgress.coerceIn(0f, 1f)
+          }
+      )
+    }
+  }
+}
+
+@Composable
+fun BrokenBondCinematicOverlay(
+  celebration: BrokenBondCelebration,
+  onContinue: () -> Unit
+) {
+  BackHandler(onBack = onContinue)
+
+  val cardEnter = remember(celebration) { Animatable(0f) }
+  val desaturateProgress = remember(celebration) { Animatable(0f) }
+  val slashSweep = remember(celebration) { Animatable(0f) }
+  val splitProgress = remember(celebration) { Animatable(0f) }
+  val textReveal = remember(celebration) { Animatable(0f) }
+
+  LaunchedEffect(celebration) {
+    cardEnter.snapTo(0f)
+    desaturateProgress.snapTo(0f)
+    slashSweep.snapTo(0f)
+    splitProgress.snapTo(0f)
+    textReveal.snapTo(0f)
+
+    // 1. Upright card enters
+    cardEnter.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+    delay(80L)
+
+    // 2. Crimson wash + monochrome card desaturation
+    desaturateProgress.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+    delay(110L)
+
+    // 3. Sharp diagonal slash cuts across center and splits card into 2 drifting halves
+    launch { slashSweep.animateTo(1f, tween(210, easing = FastOutSlowInEasing)) }
+    delay(90L)
+    launch {
+      splitProgress.animateTo(
+        targetValue = 1f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessLow)
+      )
+    }
+    delay(240L)
+
+    // 4. Broken notice fades in cleanly
+    textReveal.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+  }
+
+  val desat = desaturateProgress.value.coerceIn(0f, 1f)
+  val split = splitProgress.value.coerceIn(0f, 1f)
+  val slash = slashSweep.value.coerceIn(0f, 1f)
+
+  val grayColorFilter = remember(desat) {
+    if (desat <= 0.01f) null
+    else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f - desat) })
+  }
+
+  // Diagonal split shapes matching the ~50deg card sever in broken-social-link.gif
+  val topRightHalfShape = remember {
+    GenericShape { size, _ ->
+      moveTo(0f, size.height * 0.24f)
+      lineTo(0f, 0f)
+      lineTo(size.width, 0f)
+      lineTo(size.width, size.height * 0.76f)
+      close()
+    }
+  }
+  val bottomLeftHalfShape = remember {
+    GenericShape { size, _ ->
+      moveTo(0f, size.height * 0.24f)
+      lineTo(size.width, size.height * 0.76f)
+      lineTo(size.width, size.height)
+      lineTo(0f, size.height)
+      close()
+    }
+  }
+
+  val bgCenter = lerp(Color(0xFF0A0D18), Color(0xFF33060A), desat)
+  val bgEdge = lerp(Color(0xFF04050A), Color(0xFF100204), desat)
+
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        Brush.radialGradient(
+          colors = listOf(bgCenter, bgEdge)
         )
-      ),
+      )
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onContinue
+      )
+      .systemBarsPadding()
+  ) {
+    val isLandscape = maxWidth > maxHeight
+    val cardWidth = if (isLandscape) {
+      (maxHeight * 0.42f).coerceIn(136.dp, 188.dp)
+    } else {
+      (maxWidth * 0.44f).coerceIn(150.dp, 198.dp)
+    }
+    val cardHeight = cardWidth * 1.48f
+
+    Column(
       modifier = Modifier
-        .align(Alignment.TopStart)
-        .padding(start = if (compact) 26.dp else 36.dp)
-        .graphicsLayer {
-          rotationZ = -9f
+        .align(Alignment.Center)
+        .fillMaxWidth()
+        .padding(horizontal = 24.dp, vertical = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center
+    ) {
+      Box(
+        modifier = Modifier.size(width = cardWidth * 1.45f, height = cardHeight * 1.18f),
+        contentAlignment = Alignment.Center
+      ) {
+        val cardOpacity = cardEnter.value.coerceIn(0f, 1f)
+        val baseScale = 0.84f + 0.16f * cardEnter.value
+
+        // Upper-right severed half
+        ArcanaCardCanvas(
+          arcanaName = celebration.arcana,
+          borderWidth = 2.dp,
+          cornerRadius = 3.dp,
+          colorFilter = grayColorFilter,
+          modifier = Modifier
+            .size(width = cardWidth, height = cardHeight)
+            .graphicsLayer {
+              alpha = cardOpacity
+              scaleX = baseScale
+              scaleY = baseScale
+              translationX = split * 18.dp.toPx()
+              translationY = -split * 20.dp.toPx()
+              rotationZ = split * 7f
+              shadowElevation = 20f
+            }
+            .clip(topRightHalfShape)
+        )
+
+        // Lower-left severed half
+        ArcanaCardCanvas(
+          arcanaName = celebration.arcana,
+          borderWidth = 2.dp,
+          cornerRadius = 3.dp,
+          colorFilter = grayColorFilter,
+          modifier = Modifier
+            .size(width = cardWidth, height = cardHeight)
+            .graphicsLayer {
+              alpha = cardOpacity
+              scaleX = baseScale
+              scaleY = baseScale
+              translationX = -split * 20.dp.toPx()
+              translationY = split * 22.dp.toPx()
+              rotationZ = -split * 8f
+              shadowElevation = 20f
+            }
+            .clip(bottomLeftHalfShape)
+        )
+
+        // Diagonal slash beam & fracture shards
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val w = size.width
+          val h = size.height
+
+          if (slash > 0.01f && split < 0.85f) {
+            val slashAlpha = (slash * (1f - split * 1.05f)).coerceIn(0f, 1f)
+            val startPt = Offset(w * 0.04f, h * 0.14f)
+            val endPt = Offset(
+              x = w * 0.04f + (w * 0.92f) * slash,
+              y = h * 0.14f + (h * 0.72f) * slash
+            )
+            drawLine(
+              color = SeverDangerRed.copy(alpha = 0.75f * slashAlpha),
+              start = startPt,
+              end = endPt,
+              strokeWidth = 10.dp.toPx(),
+              cap = StrokeCap.Round
+            )
+            drawLine(
+              color = Color.White.copy(alpha = 0.96f * slashAlpha),
+              start = startPt,
+              end = endPt,
+              strokeWidth = 3.2.dp.toPx(),
+              cap = StrokeCap.Round
+            )
+          }
+
+          if (split > 0.02f) {
+            val shardAlpha = (1f - split * 0.35f).coerceIn(0f, 1f) * split.coerceAtMost(1f)
+            val shardVectors = listOf(
+              Triple(Offset(w * 0.32f, h * 0.38f), Offset(-26f, -18f), 7.dp.toPx()),
+              Triple(Offset(w * 0.56f, h * 0.46f), Offset(28f, -14f), 8.dp.toPx()),
+              Triple(Offset(w * 0.44f, h * 0.56f), Offset(-22f, 24f), 6.dp.toPx()),
+              Triple(Offset(w * 0.68f, h * 0.64f), Offset(26f, 22f), 7.5.dp.toPx()),
+              Triple(Offset(w * 0.49f, h * 0.49f), Offset(4f, -30f), 5.dp.toPx())
+            )
+            shardVectors.forEachIndexed { idx, (origin, vel, radius) ->
+              val px = origin.x + vel.x.dp.toPx() * split
+              val py = origin.y + vel.y.dp.toPx() * split
+              val shardPath = Path().apply {
+                moveTo(px, py - radius)
+                lineTo(px + radius * 0.85f, py + radius * 0.2f)
+                lineTo(px - radius * 0.45f, py + radius)
+                close()
+              }
+              drawPath(
+                path = shardPath,
+                color = if (idx % 2 == 0) Color.White.copy(alpha = shardAlpha) else SeverDangerRed.copy(alpha = shardAlpha)
+              )
+            }
+          }
         }
+      }
+
+      Spacer(modifier = Modifier.height(14.dp))
+
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.graphicsLayer {
+          alpha = textReveal.value.coerceIn(0f, 1f)
+          translationY = (1f - textReveal.value) * 16f
+        }
+      ) {
+        Box(
+          modifier = Modifier
+            .clip(RoundedCornerShape(3.dp))
+            .background(SeverDangerRed)
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+        ) {
+          Text(
+            text = "BROKEN SOCIAL LINK",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontStyle = FontStyle.Italic,
+              fontSize = 18.sp,
+              letterSpacing = 1.2.sp,
+              color = Color.White
+            )
+          )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+          text = "${celebration.arcana.uppercase()} — ${celebration.name}",
+          style = TextStyle(
+            fontFamily = InstrumentSerifFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 26.sp,
+            color = Color.White
+          ),
+          textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = "The bond formed at Rank ${celebration.rank} has been severed.",
+          style = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            color = Color(0xFFD6B8BC)
+          ),
+          textAlign = TextAlign.Center
+        )
+      }
+    }
+
+    P3OkButton(
+      onClick = onContinue,
+      testTag = "btn_close_broken",
+      badgeColor = SeverDangerRed,
+      modifier = Modifier
+        .align(Alignment.BottomEnd)
+        .padding(horizontal = 20.dp, vertical = 18.dp)
     )
   }
 }
