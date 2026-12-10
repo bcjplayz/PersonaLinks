@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.PersonaSoundEngine
+import com.example.data.AppPreferences
 import com.example.data.PersonaRepository
 import com.example.model.BondSortOption
 import com.example.model.DayPeriod
@@ -71,6 +72,7 @@ data class BrokenBondCelebration(
 class PersonaViewModel(
   private val repository: PersonaRepository,
   private val soundEngine: PersonaSoundEngine,
+  private val appPreferences: AppPreferences,
   private val currentUserId: String
 ) : ViewModel() {
 
@@ -122,6 +124,9 @@ class PersonaViewModel(
 
   private val _romanceRouteEnabled = MutableStateFlow(soundEngine.romanceRouteEnabled)
   val romanceRouteEnabled: StateFlow<Boolean> = _romanceRouteEnabled.asStateFlow()
+
+  private val _allowDuplicateArcana = MutableStateFlow(appPreferences.allowDuplicateArcana)
+  val allowDuplicateArcana: StateFlow<Boolean> = _allowDuplicateArcana.asStateFlow()
 
   private var simulatedPeriodIndex = 2
 
@@ -793,6 +798,13 @@ class PersonaViewModel(
     soundEngine.playUiSwitch()
     soundEngine.setRomanceRouteEnabled(enabled)
     _romanceRouteEnabled.value = enabled
+  }
+
+  fun setAllowDuplicateArcana(enabled: Boolean) {
+    soundEngine.playUiSwitch()
+    appPreferences.allowDuplicateArcana = enabled
+    _allowDuplicateArcana.value = enabled
+    showToast(if (enabled) "DUPLICATE ARCANA ON (RESTRICTION OFF)" else "TRUE PERSONA EXPERIENCE (RESTRICTIVE)")
   }
 
   fun setAppForeground(foreground: Boolean) {

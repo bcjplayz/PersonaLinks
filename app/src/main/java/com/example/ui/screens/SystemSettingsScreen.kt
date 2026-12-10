@@ -48,11 +48,13 @@ fun SystemSettingsScreen(
   sfxEnabled: Boolean,
   bgmEnabled: Boolean,
   romanceRouteEnabled: Boolean,
+  allowDuplicateArcana: Boolean,
   userEmail: String?,
   onSelectTheme: (PersonaThemeMode) -> Unit,
   onToggleSfx: (Boolean) -> Unit,
   onToggleBgm: (Boolean) -> Unit,
   onToggleRomanceRoute: (Boolean) -> Unit,
+  onToggleAllowDuplicateArcana: (Boolean) -> Unit,
   onLoadAudioClick: () -> Unit,
   onPreviewAudioClick: () -> Unit,
   onClearAudioClick: () -> Unit,
@@ -107,6 +109,40 @@ fun SystemSettingsScreen(
             backgroundColor = P5Accent,
             contentColor = Color.White,
             testTag = "theme_btn_p5"
+          )
+        }
+      }
+
+      // 2. Social Link Rules ("The True Persona Experience")
+      item {
+        SystemCardSection(title = "SOCIAL LINK RULES") {
+          Text(
+            text = "THE TRUE PERSONA EXPERIENCE",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontSize = 13.sp,
+              letterSpacing = 0.7.sp,
+              color = if (!allowDuplicateArcana) palette.textMain else palette.textMuted
+            )
+          )
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = if (!allowDuplicateArcana) {
+              "Restrictive mode active (default): One Social Link per Arcana. Already-taken Arcana are hidden when making a new Social Link."
+            } else {
+              "Restrictive mode paused: Duplicate Arcana is ON, so already-taken Arcana stay visible."
+            },
+            style = MaterialTheme.typography.bodySmall.copy(
+              color = palette.textMuted,
+              lineHeight = 18.sp
+            )
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          AudioToggleRow(
+            title = "Allow Duplicate Arcana",
+            subtitle = "Off by default. Turn ON to bypass the restriction and allow multiple Social Links with the same Arcana.",
+            checked = allowDuplicateArcana,
+            onCheckedChange = onToggleAllowDuplicateArcana
           )
         }
       }

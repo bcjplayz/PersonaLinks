@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -57,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.audio.PersonaSoundEngine
+import com.example.data.AppPreferences
 import com.example.data.PersonaRepository
 import com.example.data.attemptAutoSignIn
 import com.example.data.authStateFlow
@@ -77,6 +79,7 @@ import com.example.ui.components.PersonaToastBanner
 import com.example.ui.components.RankUpCinematicOverlay
 import com.example.ui.components.ReverseBondCinematicOverlay
 import com.example.ui.components.TimeTransitionOverlay
+import com.example.ui.screens.ArcanaCompendiumScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BondsListScreen
 import com.example.ui.screens.SocialStatsScreen
@@ -143,9 +146,11 @@ fun AppContent() {
             val db = FirebaseFirestore.getInstance(databaseId)
             val repo = PersonaRepository(db)
             val soundEngine = PersonaSoundEngine(app)
+            val appPrefs = AppPreferences(app)
             PersonaViewModel(
               repository = repo,
               soundEngine = soundEngine,
+              appPreferences = appPrefs,
               currentUserId = uid
             )
           }
@@ -192,6 +197,7 @@ fun SLinkMainApp(
   val sfxEnabled by viewModel.sfxEnabled.collectAsStateWithLifecycle()
   val bgmEnabled by viewModel.bgmEnabled.collectAsStateWithLifecycle()
   val romanceRouteEnabled by viewModel.romanceRouteEnabled.collectAsStateWithLifecycle()
+  val allowDuplicateArcana by viewModel.allowDuplicateArcana.collectAsStateWithLifecycle()
 
   val lifecycleOwner = LocalLifecycleOwner.current
   DisposableEffect(lifecycleOwner, viewModel) {
@@ -211,6 +217,7 @@ fun SLinkMainApp(
   var bondDialogVisible by remember { mutableStateOf(false) }
   var statTaskDialogVisible by remember { mutableStateOf(false) }
   var editingBond by remember { mutableStateOf<SocialLink?>(null) }
+  var preselectedArcana by remember { mutableStateOf<String?>(null) }
   var confirmResetVisible by remember { mutableStateOf(false) }
   var confirmSeverBond by remember { mutableStateOf<SocialLink?>(null) }
 
@@ -309,6 +316,7 @@ fun SLinkMainApp(
               onQuickAddClick = {
                 viewModel.playMenuOpen()
                 editingBond = null
+                preselectedArcana = null
                 bondDialogVisible = true
               },
               onOpenStatsClick = { viewModel.selectTab(MainTab.STATS) },
@@ -326,9 +334,24 @@ fun SLinkMainApp(
               onEstablishBondClick = {
                 viewModel.playMenuOpen()
                 editingBond = null
+                preselectedArcana = null
                 bondDialogVisible = true
               },
               onBondClick = { viewModel.openDetail(it.id) }
+            )
+
+            MainTab.ARCANA -> ArcanaCompendiumScreen(
+              linksState = linksState,
+              allowDuplicateArcana = allowDuplicateArcana,
+              onEstablishBondForArcana = { arcanaKey ->
+                viewModel.playMenuOpen()
+                editingBond = null
+                preselectedArcana = arcanaKey
+                bondDialogVisible = true
+              },
+              onOpenExistingBond = { link ->
+                viewModel.openDetail(link.id)
+              }
             )
 
             MainTab.STATS -> SocialStatsScreen(
@@ -359,11 +382,13 @@ fun SLinkMainApp(
               sfxEnabled = sfxEnabled,
               bgmEnabled = bgmEnabled,
               romanceRouteEnabled = romanceRouteEnabled,
+              allowDuplicateArcana = allowDuplicateArcana,
               userEmail = userEmail,
               onSelectTheme = { viewModel.setTheme(it) },
               onToggleSfx = { viewModel.setSfxEnabled(it) },
               onToggleBgm = { viewModel.setBgmEnabled(it) },
               onToggleRomanceRoute = { viewModel.setRomanceRouteEnabled(it) },
+              onToggleAllowDuplicateArcana = { viewModel.setAllowDuplicateArcana(it) },
               onLoadAudioClick = {
                 viewModel.playMenuOpen()
                 audioPickerLauncher.launch(arrayOf("audio/*"))
@@ -410,6 +435,7 @@ fun SLinkMainApp(
           onEdit = {
             viewModel.playMenuOpen()
             editingBond = link
+            preselectedArcana = null
             bondDialogVisible = true
           },
           onSever = {
@@ -487,15 +513,21 @@ fun SLinkMainApp(
 
       // Add / Edit Bond Dialog
       if (bondDialogVisible) {
+        val allExistingLinks = (linksState as? com.example.model.UiState.Success)?.data ?: emptyList()
         AddEditBondDialog(
           existingLink = editingBond,
+          existingLinks = allExistingLinks,
+          allowDuplicateArcana = allowDuplicateArcana,
+          initialArcana = preselectedArcana,
           onDismiss = {
             viewModel.playMenuClose()
             bondDialogVisible = false
+            preselectedArcana = null
           },
           onSubmit = { name, role, arcana, rank, desc ->
             val currentEdit = editingBond
             bondDialogVisible = false
+            preselectedArcana = null
             if (currentEdit == null) {
               viewModel.addBond(name, role, arcana, rank, desc)
             } else {
@@ -595,6 +627,7 @@ private fun PersonaBottomNavBar(
         val icon = when (tab) {
           MainTab.STATUS -> Icons.Default.Home
           MainTab.BONDS -> Icons.Default.Group
+          MainTab.ARCANA -> Icons.Default.AutoStories
           MainTab.STATS -> Icons.Default.Star
           MainTab.SYSTEM -> Icons.Default.Settings
         }
@@ -616,16 +649,17 @@ private fun PersonaBottomNavBar(
             imageVector = icon,
             contentDescription = tab.label,
             tint = tint,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(20.dp)
           )
           Text(
             text = tab.label.uppercase(),
             style = TextStyle(
               fontFamily = AntonFontFamily,
-              fontSize = 11.sp,
-              letterSpacing = 0.6.sp,
+              fontSize = 10.sp,
+              letterSpacing = 0.4.sp,
               color = tint
-            )
+            ),
+            maxLines = 1
           )
         }
       }

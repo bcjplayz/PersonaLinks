@@ -58,8 +58,9 @@ fun ArcanaCardCanvas(
   val arcana = remember(arcanaName) {
     ARCANAS.firstOrNull { it.name.equals(arcanaName.trim(), ignoreCase = true) } ?: ARCANAS[0]
   }
-  val sheet = remember(isP5) {
-    TarotSpriteSheetCache.getSheet(context.applicationContext, isP5)
+  val useP5Sheet = isP5 && !arcana.name.equals("World", ignoreCase = true)
+  val sheet = remember(useP5Sheet) {
+    TarotSpriteSheetCache.getSheet(context.applicationContext, useP5Sheet)
   }
 
   val shape = RoundedCornerShape(cornerRadius)
@@ -68,13 +69,13 @@ fun ArcanaCardCanvas(
       .clip(shape)
       .border(borderWidth, palette.borderColor, shape)
   ) {
-    val cols = if (isP5) 7 else 5
-    val rows = if (isP5) 3 else 5
+    val cols = if (useP5Sheet) 7 else 5
+    val rows = if (useP5Sheet) 3 else 5
     val cellW = sheet.width.toFloat() / cols
     val cellH = sheet.height.toFloat() / rows
 
-    val col = if (isP5) arcana.p5Col else arcana.p3Col
-    val row = if (isP5) arcana.p5Row else arcana.p3Row
+    val col = if (useP5Sheet) arcana.p5Col else arcana.p3Col
+    val row = if (useP5Sheet) arcana.p5Row else arcana.p3Row
 
     val trimX = (cellW * 0.015f).roundToInt().coerceAtLeast(1)
     val trimY = (cellH * 0.012f).roundToInt().coerceAtLeast(1)

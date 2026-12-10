@@ -3807,13 +3807,38 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
 @Composable
 fun AddEditBondDialog(
   existingLink: SocialLink?,
+  existingLinks: List<SocialLink> = emptyList(),
+  allowDuplicateArcana: Boolean = false,
+  initialArcana: String? = null,
   onDismiss: () -> Unit,
   onSubmit: (name: String, role: String, arcana: String, rank: Int, description: String) -> Unit
 ) {
   val palette = LocalPersonaPalette.current
+  val takenArcanaKeys = remember(existingLinks, existingLink, allowDuplicateArcana) {
+    if (allowDuplicateArcana) {
+      emptySet()
+    } else {
+      existingLinks
+        .filter { it.id != existingLink?.id }
+        .map { it.arcana.trim().lowercase() }
+        .toSet()
+    }
+  }
+  val selectableArcanas = remember(takenArcanaKeys) {
+    ARCANAS.filter { it.name.lowercase() !in takenArcanaKeys }
+  }
+  val defaultArcanaName = remember(existingLink, initialArcana, selectableArcanas) {
+    val preferred = existingLink?.arcana ?: initialArcana
+    when {
+      preferred != null && selectableArcanas.any { it.name.equals(preferred, ignoreCase = true) } ->
+        selectableArcanas.first { it.name.equals(preferred, ignoreCase = true) }.name
+      else -> selectableArcanas.firstOrNull()?.name ?: ARCANAS.first().name
+    }
+  }
+
   var name by remember(existingLink) { mutableStateOf(existingLink?.name ?: "") }
   var role by remember(existingLink) { mutableStateOf(existingLink?.role ?: "") }
-  var arcana by remember(existingLink) { mutableStateOf(existingLink?.arcana ?: ARCANAS.first().name) }
+  var arcana by remember(existingLink, defaultArcanaName) { mutableStateOf(defaultArcanaName) }
   var rank by remember(existingLink) { mutableIntStateOf(existingLink?.rankInt ?: 1) }
   var description by remember(existingLink) { mutableStateOf(existingLink?.description ?: "") }
   var arcanaMenuOpen by remember { mutableStateOf(false) }
@@ -3916,45 +3941,76 @@ fun AddEditBondDialog(
         text = "Associated Arcana",
         style = MaterialTheme.typography.labelSmall.copy(color = palette.textMain)
       )
+      if (!allowDuplicateArcana && takenArcanaKeys.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+          text = "The True Persona Experience (Restrictive): ${takenArcanaKeys.size} taken Arcana hidden",
+          style = MaterialTheme.typography.bodySmall.copy(
+            color = palette.textMuted,
+            fontSize = 11.sp
+          )
+        )
+      }
       Spacer(modifier = Modifier.height(4.dp))
-      Box {
-        val selectedArc = ARCANAS.firstOrNull { it.name == arcana } ?: ARCANAS[0]
-        Row(
+      if (selectableArcanas.isEmpty()) {
+        Box(
           modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(palette.inputBg)
-            .border(1.5.dp, palette.borderColor, RoundedCornerShape(4.dp))
-            .clickable(role = Role.DropdownList) { arcanaMenuOpen = true }
-            .padding(horizontal = 12.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
+            .border(1.5.dp, SeverDangerRed, RoundedCornerShape(4.dp))
+            .padding(12.dp)
+            .testTag("arcana_all_taken_notice")
         ) {
           Text(
-            text = "${selectedArc.roman} - ${selectedArc.name}",
-            color = palette.inputText,
-            fontWeight = FontWeight.Bold
-          )
-          Icon(
-            imageVector = Icons.Default.ArrowDropDown,
-            contentDescription = "Select Arcana",
-            tint = palette.accentMain
+            text = "All Arcana are already claimed! Turn ON Duplicate Arcana in System settings to add more.",
+            style = MaterialTheme.typography.bodySmall.copy(
+              color = Color(0xFFFF6B76),
+              fontWeight = FontWeight.Bold
+            )
           )
         }
-        DropdownMenu(
-          expanded = arcanaMenuOpen,
-          onDismissRequest = { arcanaMenuOpen = false },
-          modifier = Modifier.heightIn(max = 320.dp)
-        ) {
-          ARCANAS.forEach { a ->
-            DropdownMenuItem(
-              text = { Text("${a.roman} - ${a.name}") },
-              onClick = {
-                arcana = a.name
-                arcanaMenuOpen = false
-              }
+      } else {
+        Box {
+          val selectedArc = selectableArcanas.firstOrNull { it.name == arcana } ?: selectableArcanas.first()
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 50.dp)
+              .clip(RoundedCornerShape(4.dp))
+              .background(palette.inputBg)
+              .border(1.5.dp, palette.borderColor, RoundedCornerShape(4.dp))
+              .clickable(role = Role.DropdownList) { arcanaMenuOpen = true }
+              .padding(horizontal = 12.dp)
+              .testTag("form_confidant_arcana_picker"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "${selectedArc.roman} - ${selectedArc.name}",
+              color = palette.inputText,
+              fontWeight = FontWeight.Bold
             )
+            Icon(
+              imageVector = Icons.Default.ArrowDropDown,
+              contentDescription = "Select Arcana",
+              tint = palette.accentMain
+            )
+          }
+          DropdownMenu(
+            expanded = arcanaMenuOpen,
+            onDismissRequest = { arcanaMenuOpen = false },
+            modifier = Modifier.heightIn(max = 320.dp)
+          ) {
+            selectableArcanas.forEach { a ->
+              DropdownMenuItem(
+                text = { Text("${a.roman} - ${a.name}") },
+                onClick = {
+                  arcana = a.name
+                  arcanaMenuOpen = false
+                }
+              )
+            }
           }
         }
       }
@@ -4049,14 +4105,16 @@ fun AddEditBondDialog(
         DialogButton(
           text = "SEAL BOND",
           onClick = {
-            if (name.trim().isEmpty()) {
-              nameError = true
-            } else {
-              onSubmit(name, role, arcana, rank, description)
+            if (selectableArcanas.isNotEmpty()) {
+              if (name.trim().isEmpty()) {
+                nameError = true
+              } else {
+                onSubmit(name, role, arcana, rank, description)
+              }
             }
           },
-          backgroundColor = palette.accentMain,
-          textColor = palette.onAccent,
+          backgroundColor = if (selectableArcanas.isEmpty()) palette.pipTrack else palette.accentMain,
+          textColor = if (selectableArcanas.isEmpty()) palette.textMuted else palette.onAccent,
           borderColor = palette.borderColor,
           testTag = "btn_seal_bond"
         )
