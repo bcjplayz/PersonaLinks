@@ -60,6 +60,7 @@ service cloud.firestore {
              data.description.size() <= 500 &&
              data.latestEventNote is string &&
              data.latestEventNote.size() <= 500 &&
+             (!('reversed' in data) || data.reversed is bool) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -111,8 +112,8 @@ service cloud.firestore {
 
         allow create: if isOwner(userId) &&
                          isValidId(linkId) &&
-                         incoming().keys().hasAll(['userId', 'name', 'role', 'arcana', 'rank', 'description', 'latestEventNote', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'name', 'role', 'arcana', 'rank', 'description', 'latestEventNote', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasAll(['userId', 'name', 'role', 'arcana', 'rank', 'description', 'latestEventNote', 'reversed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'role', 'arcana', 'rank', 'description', 'latestEventNote', 'reversed', 'createdAt', 'updatedAt']) &&
                          isValidSocialLink(incoming(), userId);
 
         allow update: if isOwner(userId) &&
@@ -122,7 +123,8 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          (
                            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'arcana', 'rank', 'description', 'latestEventNote', 'updatedAt']) ||
-                           incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'latestEventNote', 'updatedAt'])
+                           incoming().diff(existing()).affectedKeys().hasOnly(['rank', 'latestEventNote', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reversed', 'latestEventNote', 'updatedAt'])
                          );
 
         allow delete: if isOwner(userId) && isValidId(linkId);

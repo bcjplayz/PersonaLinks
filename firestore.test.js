@@ -54,6 +54,7 @@ test("Unauthenticated users cannot read or write any collection", async () => {
       rank: 1,
       description: "Friend",
       latestEventNote: "Formed bond",
+      reversed: false,
       createdAt: past,
       updatedAt: past,
     })
@@ -78,6 +79,7 @@ test("Owner can create, list, update, and delete social_links; invalid fields & 
       rank: 1,
       description: "Archery club member",
       latestEventNote: "You formed the Lovers bond with Yukari Takeba.",
+      reversed: false,
       createdAt: created,
       updatedAt: created,
     })
@@ -92,6 +94,31 @@ test("Owner can create, list, update, and delete social_links; invalid fields & 
     })
   );
 
+  // Valid manual reverse / reconcile partial update
+  await assertSucceeds(
+    linksRef.doc("link_1").update({
+      reversed: true,
+      latestEventNote: "A rift formed in the Lovers bond.",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+  await assertSucceeds(
+    linksRef.doc("link_1").update({
+      reversed: false,
+      latestEventNote: "You reconciled the Lovers bond.",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Reject non-boolean reversed field
+  await assertFails(
+    linksRef.doc("link_1").update({
+      reversed: "yes",
+      latestEventNote: "Invalid",
+      updatedAt: new Date(Date.now() - 750),
+    })
+  );
+
   // Reject ghost `id` field on create
   await assertFails(
     linksRef.doc("link_ghost").set({
@@ -103,6 +130,7 @@ test("Owner can create, list, update, and delete social_links; invalid fields & 
       rank: 1,
       description: "",
       latestEventNote: "",
+      reversed: false,
       createdAt: created,
       updatedAt: created,
     })
@@ -134,6 +162,7 @@ test("Owner can create, list, update, and delete social_links; invalid fields & 
       rank: 1,
       description: "",
       latestEventNote: "",
+      reversed: false,
       createdAt: new Date(Date.now() + 60000),
       updatedAt: new Date(Date.now() + 60000),
     })
@@ -160,6 +189,7 @@ test("Cross-user isolation prevents Bob from reading or modifying Alice data", a
       rank: 5,
       description: "Android",
       latestEventNote: "Walked together",
+      reversed: false,
       createdAt: past,
       updatedAt: past,
     });

@@ -186,6 +186,7 @@ class PersonaRepository(
           "rank" to cleanRank,
           "description" to cleanDesc,
           "latestEventNote" to initialNote,
+          "reversed" to false,
           "createdAt" to FieldValue.serverTimestamp(),
           "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -260,10 +261,41 @@ class PersonaRepository(
       docPath = docRef.path
       val currentSnap = docRef.get().await()
       val existingRank = currentSnap.getLong("rank") ?: 1L
+      val existingReversed = currentSnap.getBoolean("reversed") ?: false
+      require(!existingReversed) { "Cannot rank up while this Social Link is reversed." }
       require(existingRank < 10L || newRank == 10) { "Social Link is already at MAX rank (10)." }
       docRef.update(
         mapOf(
           "rank" to newRank.coerceIn(1, 10).toLong(),
+          "latestEventNote" to latestEventNote.trim().take(500),
+          "updatedAt" to FieldValue.serverTimestamp()
+        )
+      ).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun setSocialLinkReversed(
+    userId: String,
+    linkId: String,
+    reversed: Boolean,
+    latestEventNote: String
+  ): Result<Unit> {
+    var docPath = "users/$userId/social_links/$linkId"
+    return try {
+      val uid = requireUserId()
+      check(uid == userId) { "Signed-in user mismatch." }
+      require(linkId.isNotBlank()) { "Link ID must not be blank" }
+      val docRef = db.collection("users").document(uid).collection("social_links").document(linkId)
+      docPath = docRef.path
+      docRef.update(
+        mapOf(
+          "reversed" to reversed,
           "latestEventNote" to latestEventNote.trim().take(500),
           "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -388,6 +420,7 @@ class PersonaRepository(
             put("rank", link.rankInt)
             put("description", link.description)
             put("latestEventNote", link.latestEventNote)
+            put("reversed", link.reversed)
           }
         )
       }
@@ -464,6 +497,7 @@ class PersonaRepository(
           "latestEventNote",
           "You formed the $rawArcana bond with $rawName."
         ).trim().take(500)
+        val rawReversed = obj.optBoolean("reversed", false)
 
         val newDoc = userDoc.collection("social_links").document()
         batch.set(
@@ -476,6 +510,7 @@ class PersonaRepository(
             "rank" to rawRank,
             "description" to rawDesc,
             "latestEventNote" to rawNote,
+            "reversed" to rawReversed,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
           )

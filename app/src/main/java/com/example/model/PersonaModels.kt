@@ -142,6 +142,7 @@ data class SocialLink(
   val rank: Long = 1L,
   val description: String = "",
   val latestEventNote: String = "",
+  val reversed: Boolean = false,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null
 ) {

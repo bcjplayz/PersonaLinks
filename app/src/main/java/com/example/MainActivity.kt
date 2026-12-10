@@ -73,6 +73,7 @@ import com.example.ui.components.NoteParticle
 import com.example.ui.components.PersonaHeaderBar
 import com.example.ui.components.PersonaToastBanner
 import com.example.ui.components.RankUpCinematicOverlay
+import com.example.ui.components.ReverseBondCinematicOverlay
 import com.example.ui.components.TimeTransitionOverlay
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BondsListScreen
@@ -177,6 +178,7 @@ fun SLinkMainApp(
   val activeDetailLink by viewModel.activeDetailLink.collectAsStateWithLifecycle()
   val contractCeremony by viewModel.contractCeremony.collectAsStateWithLifecycle()
   val rankUpCelebration by viewModel.rankUpCelebration.collectAsStateWithLifecycle()
+  val reverseCelebration by viewModel.reverseCelebration.collectAsStateWithLifecycle()
   val eventMemoryTarget by viewModel.eventMemoryTarget.collectAsStateWithLifecycle()
   val timeSlashPeriod by viewModel.timeSlashPeriod.collectAsStateWithLifecycle()
   val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
@@ -374,6 +376,8 @@ fun SLinkMainApp(
           },
           onContractVow = { viewModel.playContractVow(link.arcana, isMaxRank = link.rankInt >= 10) },
           onRankUp = { viewModel.triggerRankUp(link) },
+          onReverse = { viewModel.triggerReverseBond(link) },
+          onReconcile = { viewModel.triggerReconcileBond(link) },
           onPrevLink = if (hasMultiple) {
             {
               val prevIdx = (currentIdx - 1 + navList.size) % navList.size
@@ -402,6 +406,14 @@ fun SLinkMainApp(
         RankUpCinematicOverlay(
           celebration = celebration,
           onContinue = { viewModel.dismissRankUpSplash() }
+        )
+      }
+
+      // Manual Social Link Reverse Splash Screen
+      reverseCelebration?.let { celebration ->
+        ReverseBondCinematicOverlay(
+          celebration = celebration,
+          onContinue = { viewModel.dismissReverseSplash() }
         )
       }
 

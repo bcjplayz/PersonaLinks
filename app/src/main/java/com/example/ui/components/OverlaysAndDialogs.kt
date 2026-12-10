@@ -6,9 +6,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,7 +79,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -110,7 +115,9 @@ import com.example.ui.theme.SeverDangerRed
 import com.example.viewmodel.ContractCeremonyMode
 import com.example.viewmodel.ContractCeremonyState
 import com.example.viewmodel.RankUpCelebration
+import com.example.viewmodel.ReverseCelebration
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -123,6 +130,8 @@ fun CompanionDossierOverlay(
   onSever: () -> Unit,
   onContractVow: () -> Unit,
   onRankUp: () -> Unit,
+  onReverse: () -> Unit = {},
+  onReconcile: () -> Unit = {},
   onPrevLink: (() -> Unit)? = null,
   onNextLink: (() -> Unit)? = null
 ) {
@@ -130,7 +139,13 @@ fun CompanionDossierOverlay(
   val palette = LocalPersonaPalette.current
   val isP3 = palette.mode == PersonaThemeMode.P3
   val isMax = link.rankInt >= 10
-  val cardTilt = remember { -5.5f }
+  val isReversed = link.reversed
+  val density = LocalDensity.current.density
+  val cardTilt by animateFloatAsState(
+    targetValue = if (isReversed) 174.5f else -5.5f,
+    animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow),
+    label = "dossier_card_tilt"
+  )
 
   Box(modifier = Modifier.fillMaxSize()) {
     // Background matching Persona 3 Reload Social Link Dossier (Image 2)
@@ -389,19 +404,46 @@ fun CompanionDossierOverlay(
                     text = "★",
                     fontSize = 17.sp,
                     color = if (filled) {
-                      if (isP3) Color.White else if (palette.mode == PersonaThemeMode.P4) Color(0xFFD97706) else palette.accentMain
+                      when {
+                        isReversed -> Color(0xFFFF3A44)
+                        isP3 -> Color.White
+                        palette.mode == PersonaThemeMode.P4 -> Color(0xFFD97706)
+                        else -> palette.accentMain
+                      }
                     } else {
                       if (isP3) Color.White.copy(alpha = 0.28f) else if (palette.mode == PersonaThemeMode.P4) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.25f)
                     }
                   )
                 }
               }
+
+              if (isReversed) {
+                Box(
+                  modifier = Modifier
+                    .padding(bottom = 4.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color(0xFFB91C1C))
+                    .border(1.dp, Color(0xFFFF4D58), RoundedCornerShape(3.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                  Text(
+                    text = "REVERSED — RECONCILE TO RANK UP",
+                    style = TextStyle(
+                      fontFamily = AntonFontFamily,
+                      fontStyle = FontStyle.Italic,
+                      fontSize = 11.sp,
+                      letterSpacing = 0.6.sp,
+                      color = Color.White
+                    )
+                  )
+                }
+              }
             }
 
-            // Large tilted Tarot Card centerpiece (no character portrait)
+            // Large tilted Tarot Card centerpiece (flips 180° upside down when Reversed)
             ArcanaCardCanvas(
               arcanaName = link.arcana,
-              borderWidth = 2.dp,
+              borderWidth = if (isReversed) 2.5.dp else 2.dp,
               cornerRadius = 3.dp,
               modifier = Modifier
                 .padding(top = 8.dp, end = 4.dp)
@@ -411,8 +453,16 @@ fun CompanionDossierOverlay(
                 )
                 .graphicsLayer {
                   rotationZ = cardTilt
+                  cameraDistance = 14f * density
                   shadowElevation = 18f
                 }
+                .then(
+                  if (isReversed) {
+                    Modifier.border(2.dp, Color(0xFFFF2432), RoundedCornerShape(3.dp))
+                  } else {
+                    Modifier
+                  }
+                )
             )
           }
 
@@ -494,37 +544,75 @@ fun CompanionDossierOverlay(
             )
           }
 
-          DossierSmallButton(
-            text = if (isMax) "MAX BOND VOW" else "CONTRACT VOW",
-            onClick = onContractVow,
-            backgroundColor = Color(0xFF03103D),
-            textColor = P3Accent,
-            borderColor = P3Accent,
+          Row(
             modifier = Modifier.fillMaxWidth(),
-            testTag = "btn_detail_vow"
-          )
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            DossierSmallButton(
+              text = if (isMax) "MAX BOND VOW" else "CONTRACT VOW",
+              onClick = onContractVow,
+              backgroundColor = Color(0xFF03103D),
+              textColor = P3Accent,
+              borderColor = P3Accent,
+              modifier = Modifier.weight(1.25f),
+              testTag = "btn_detail_vow"
+            )
+            DossierSmallButton(
+              text = if (isReversed) "RECONCILE" else "REVERSE",
+              onClick = if (isReversed) onReconcile else onReverse,
+              backgroundColor = if (isReversed) Color(0xFF03103D) else Color(0xFF2B0006),
+              textColor = if (isReversed) P3Accent else Color(0xFFFF4D58),
+              borderColor = if (isReversed) P3Accent else Color(0xFFFF2432),
+              modifier = Modifier.weight(1f),
+              testTag = "btn_detail_reverse"
+            )
+          }
 
+          val rankButtonEnabled = !isMax && !isReversed
+          val rankButtonLabel = when {
+            isReversed -> "BOND REVERSED — RECONCILE FIRST"
+            isMax -> "MAX RANK REACHED (10 / 10)"
+            else -> "+ RANK UP"
+          }
           Box(
             modifier = Modifier
               .fillMaxWidth()
               .heightIn(min = 52.dp)
-              .alpha(if (isMax) 0.55f else 1f)
+              .alpha(if (rankButtonEnabled) 1f else 0.55f)
               .clip(RoundedCornerShape(4.dp))
-              .background(if (isMax) Color(0xFF14243D) else palette.accentMain)
-              .border(2.dp, if (isP3) Color(0xFF03103D) else palette.borderColor, RoundedCornerShape(4.dp))
-              .clickable(enabled = !isMax, role = Role.Button, onClick = onRankUp)
+              .background(
+                when {
+                  isReversed -> Color(0xFF28060A)
+                  isMax -> Color(0xFF14243D)
+                  else -> palette.accentMain
+                }
+              )
+              .border(
+                2.dp,
+                when {
+                  isReversed -> Color(0xFF7F1D1D)
+                  isP3 -> Color(0xFF03103D)
+                  else -> palette.borderColor
+                },
+                RoundedCornerShape(4.dp)
+              )
+              .clickable(enabled = rankButtonEnabled, role = Role.Button, onClick = onRankUp)
               .minimumInteractiveComponentSize()
               .padding(vertical = 12.dp)
               .testTag("btn_detail_rankup"),
             contentAlignment = Alignment.Center
           ) {
             Text(
-              text = if (isMax) "MAX RANK REACHED (10 / 10)" else "+ RANK UP",
+              text = rankButtonLabel,
               style = TextStyle(
                 fontFamily = AntonFontFamily,
-                fontSize = 20.sp,
+                fontSize = if (isReversed) 17.sp else 20.sp,
                 letterSpacing = 0.8.sp,
-                color = if (isMax) Color(0xFF9CB2C9) else palette.onAccent
+                color = when {
+                  isReversed -> Color(0xFFFFA5AC)
+                  isMax -> Color(0xFF9CB2C9)
+                  else -> palette.onAccent
+                }
               )
             )
           }
@@ -937,18 +1025,64 @@ fun RankUpCinematicOverlay(
 ) {
   BackHandler(onBack = onContinue)
 
+  val colEnter = remember(celebration) { Animatable(0f) }
+  val bandEnter = remember(celebration) { Animatable(0f) }
+  val shardEnter = remember(celebration) { Animatable(0f) }
   val cardEnter = remember(celebration) { Animatable(0f) }
   val rankEnter = remember(celebration) { Animatable(0f) }
   val newStarPop = remember(celebration) { Animatable(0f) }
+  val shockwaveProgress = remember(celebration) { Animatable(0f) }
+
+  val infinite = rememberInfiniteTransition(label = "rankup_ambient")
+  val sparklePulse by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(1800, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Reverse
+    ),
+    label = "sparkle_pulse"
+  )
+  val motePhase by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(5400, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "mote_phase"
+  )
 
   LaunchedEffect(celebration) {
+    colEnter.snapTo(0f)
+    bandEnter.snapTo(0f)
+    shardEnter.snapTo(0f)
     cardEnter.snapTo(0f)
     rankEnter.snapTo(0f)
     newStarPop.snapTo(0f)
-    cardEnter.animateTo(1f, tween(210, easing = FastOutSlowInEasing))
-    rankEnter.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
-    newStarPop.animateTo(1.36f, tween(140, easing = FastOutSlowInEasing))
-    newStarPop.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+    shockwaveProgress.snapTo(0f)
+
+    launch { colEnter.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
+    launch {
+      delay(45L)
+      bandEnter.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+    }
+    launch {
+      delay(80L)
+      shardEnter.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+    }
+    launch {
+      delay(60L)
+      cardEnter.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow))
+    }
+    launch {
+      delay(150L)
+      rankEnter.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium))
+    }
+    delay(210L)
+    launch { shockwaveProgress.animateTo(1f, tween(540, easing = FastOutSlowInEasing)) }
+    newStarPop.animateTo(1.42f, tween(140, easing = FastOutSlowInEasing))
+    newStarPop.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium))
   }
 
   BoxWithConstraints(
@@ -974,65 +1108,72 @@ fun RankUpCinematicOverlay(
     }
     val cardHeight = cardWidth * 1.48f
 
-    // P3R cobalt column, horizontal cyan band, electric blue shards, and 4-point sparkles (Image 2)
+    // Choreographed P3R cobalt column, sweeping cyan band, electric shards & twinkling sparkles
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
 
-      // 1. Vertical royal blue column behind card
+      // 1. Vertical royal blue column behind card (animates top-to-bottom)
       val colLeft = if (isLandscape) w * 0.11f else w * 0.22f
       val colRight = if (isLandscape) w * 0.34f else w * 0.78f
+      val colP = colEnter.value.coerceIn(0f, 1f)
       drawRect(
-        color = Color(0xFF1A5AF0).copy(alpha = 0.88f),
+        color = Color(0xFF1A5AF0).copy(alpha = 0.88f * colP),
         topLeft = Offset(colLeft, 0f),
-        size = androidx.compose.ui.geometry.Size(colRight - colLeft, h)
+        size = androidx.compose.ui.geometry.Size(colRight - colLeft, h * colP)
       )
 
-      // 2. Horizontal cyan ribbon behind rank info
+      // 2. Horizontal cyan ribbon behind rank info (sweeps left-to-right)
       val bandTop = if (isLandscape) h * 0.56f else h * 0.59f
       val bandBottom = if (isLandscape) h * 0.71f else h * 0.73f
+      val bandP = bandEnter.value.coerceIn(0f, 1f)
       drawRect(
-        color = Color(0xFF0099D6).copy(alpha = 0.88f),
+        color = Color(0xFF0099D6).copy(alpha = 0.88f * bandP),
         topLeft = Offset(0f, bandTop),
-        size = androidx.compose.ui.geometry.Size(w, bandBottom - bandTop)
+        size = androidx.compose.ui.geometry.Size(w * bandP, bandBottom - bandTop)
       )
 
       // 3. Dark royal angled accent shard at lower-left
+      val shardP = shardEnter.value.coerceIn(0f, 1f)
+      val shardSlide = (1f - shardP) * 48.dp.toPx()
       val leftShard = Path().apply {
-        moveTo(0f, h * 0.74f)
-        lineTo(w * 0.12f, h * 0.70f)
+        moveTo(0f, h * 0.74f + shardSlide)
+        lineTo(w * 0.12f, h * 0.70f + shardSlide)
         lineTo(w * 0.18f, h)
         lineTo(0f, h)
         close()
       }
-      drawPath(leftShard, color = Color(0xFF0020A8).copy(alpha = 0.90f))
+      drawPath(leftShard, color = Color(0xFF0020A8).copy(alpha = 0.90f * shardP))
 
       // 4. Electric cobalt diagonal polygon shard behind the giant Rank Number
+      val rankShardShiftX = (1f - shardP) * w * 0.14f
       val rankShard = if (isLandscape) {
         Path().apply {
-          moveTo(w * 0.38f, h * 0.35f)
-          lineTo(w * 0.59f, h * 0.43f)
-          lineTo(w * 0.47f, h * 0.86f)
-          lineTo(w * 0.25f, h * 0.76f)
+          moveTo(w * 0.38f + rankShardShiftX, h * 0.35f)
+          lineTo(w * 0.59f + rankShardShiftX, h * 0.43f)
+          lineTo(w * 0.47f + rankShardShiftX, h * 0.86f)
+          lineTo(w * 0.25f + rankShardShiftX, h * 0.76f)
           close()
         }
       } else {
         Path().apply {
-          moveTo(w * 0.26f, h * 0.44f)
-          lineTo(w * 0.62f, h * 0.50f)
-          lineTo(w * 0.48f, h * 0.83f)
-          lineTo(w * 0.12f, h * 0.77f)
+          moveTo(w * 0.26f + rankShardShiftX, h * 0.44f)
+          lineTo(w * 0.62f + rankShardShiftX, h * 0.50f)
+          lineTo(w * 0.48f + rankShardShiftX, h * 0.83f)
+          lineTo(w * 0.12f + rankShardShiftX, h * 0.77f)
           close()
         }
       }
-      drawPath(rankShard, color = Color(0xFF002CFF).copy(alpha = 0.92f))
+      drawPath(rankShard, color = Color(0xFF002CFF).copy(alpha = 0.92f * shardP))
 
-      // 5. Four-point P3R sparkle bursts & trailing dust motes
-      drawFourPointSparkle(Offset(w * 0.17f, h * 0.08f), 7.dp.toPx(), P3Accent)
-      drawFourPointSparkle(Offset(w * 0.51f, h * 0.36f), 6.dp.toPx(), P3Accent)
-      drawFourPointSparkle(Offset(w * 0.19f, h * 0.88f), 5.5.dp.toPx(), Color.White)
-      drawFourPointSparkle(Offset(w * 0.41f, h * 0.27f), 4.5.dp.toPx(), Color.White.copy(alpha = 0.9f))
-      drawFourPointSparkle(Offset(w * 0.77f, h * 0.47f), 5.dp.toPx(), P3Accent.copy(alpha = 0.85f))
+      // 5. Animated twinkling four-point P3R sparkle bursts & drifting light motes
+      val s1 = 0.82f + 0.32f * sparklePulse
+      val s2 = 1.14f - 0.32f * sparklePulse
+      drawFourPointSparkle(Offset(w * 0.17f, h * 0.08f), 7.dp.toPx() * s1, P3Accent.copy(alpha = shardP))
+      drawFourPointSparkle(Offset(w * 0.51f, h * 0.36f), 6.dp.toPx() * s2, P3Accent.copy(alpha = shardP))
+      drawFourPointSparkle(Offset(w * 0.19f, h * 0.88f), 5.5.dp.toPx() * s1, Color.White.copy(alpha = shardP))
+      drawFourPointSparkle(Offset(w * 0.41f, h * 0.27f), 4.5.dp.toPx() * s2, Color.White.copy(alpha = 0.9f * shardP))
+      drawFourPointSparkle(Offset(w * 0.77f, h * 0.47f), 5.dp.toPx() * s1, P3Accent.copy(alpha = 0.85f * shardP))
 
       listOf(
         Offset(w * 0.43f, h * 0.20f),
@@ -1041,10 +1182,12 @@ fun RankUpCinematicOverlay(
         Offset(w * 0.58f, h * 0.08f),
         Offset(w * 0.29f, h * 0.86f)
       ).forEachIndexed { idx, pt ->
+        val driftY = sin((motePhase + idx * 0.19f) * 2.0 * PI).toFloat() * 6.dp.toPx()
+        val driftAlpha = (0.45f + 0.45f * sin((motePhase + idx * 0.27f) * 2.0 * PI).toFloat()).coerceIn(0.2f, 0.9f)
         drawCircle(
-          color = P3Accent.copy(alpha = 0.75f),
+          color = P3Accent.copy(alpha = driftAlpha * shardP),
           radius = (1.6f + (idx % 2) * 0.8f).dp.toPx(),
-          center = pt
+          center = Offset(pt.x, pt.y + driftY)
         )
       }
     }
@@ -1070,7 +1213,8 @@ fun RankUpCinematicOverlay(
             cardWidth = cardWidth,
             cardHeight = cardHeight,
             cardEnterProgress = cardEnter.value,
-            newStarScale = newStarPop.value
+            newStarScale = newStarPop.value,
+            shockwaveProgress = shockwaveProgress.value
           )
           Spacer(modifier = Modifier.width(6.dp))
           RankUpNumberAndBanner(
@@ -1081,8 +1225,11 @@ fun RankUpCinematicOverlay(
             modifier = Modifier
               .padding(top = 48.dp)
               .graphicsLayer {
-                alpha = rankEnter.value
-                translationX = (1f - rankEnter.value) * 36f
+                val r = rankEnter.value
+                alpha = r.coerceIn(0f, 1f)
+                translationX = (1f - r) * 44f
+                scaleX = 0.94f + 0.06f * r
+                scaleY = 0.94f + 0.06f * r
               }
           )
         }
@@ -1102,7 +1249,8 @@ fun RankUpCinematicOverlay(
             cardWidth = cardWidth,
             cardHeight = cardHeight,
             cardEnterProgress = cardEnter.value,
-            newStarScale = newStarPop.value
+            newStarScale = newStarPop.value,
+            shockwaveProgress = shockwaveProgress.value
           )
           RankUpNumberAndBanner(
             newRank = celebration.newRank,
@@ -1112,8 +1260,11 @@ fun RankUpCinematicOverlay(
             modifier = Modifier
               .offset(y = (-14).dp)
               .graphicsLayer {
-                alpha = rankEnter.value
-                translationX = (1f - rankEnter.value) * 32f
+                val r = rankEnter.value
+                alpha = r.coerceIn(0f, 1f)
+                translationX = (1f - r) * 38f
+                scaleX = 0.94f + 0.06f * r
+                scaleY = 0.94f + 0.06f * r
               }
           )
         }
@@ -1135,10 +1286,12 @@ private fun RankUpCardWithHalo(
   cardWidth: Dp,
   cardHeight: Dp,
   cardEnterProgress: Float,
-  newStarScale: Float
+  newStarScale: Float,
+  shockwaveProgress: Float
 ) {
   val haloWidth = cardWidth * 1.72f
   val haloHeight = cardHeight * 1.32f
+  val density = LocalDensity.current.density
 
   Box(
     modifier = Modifier.size(width = haloWidth, height = haloHeight),
@@ -1151,7 +1304,8 @@ private fun RankUpCardWithHalo(
         drawFilledOnly = false,
         cardW = cardWidth.toPx(),
         cardH = cardHeight.toPx(),
-        newStarScale = newStarScale
+        newStarScale = newStarScale,
+        shockwaveProgress = shockwaveProgress
       )
     }
 
@@ -1162,11 +1316,14 @@ private fun RankUpCardWithHalo(
       modifier = Modifier
         .size(width = cardWidth, height = cardHeight)
         .graphicsLayer {
-          val s = 0.84f + 0.16f * cardEnterProgress
+          val clamped = cardEnterProgress.coerceIn(0f, 1.25f)
+          val s = 0.78f + 0.22f * cardEnterProgress
           scaleX = s
           scaleY = s
-          alpha = cardEnterProgress
+          alpha = clamped.coerceIn(0f, 1f)
+          rotationY = (1f - cardEnterProgress.coerceIn(0f, 1f)) * -32f
           rotationZ = -9f - (1f - cardEnterProgress) * 14f
+          cameraDistance = 16f * density
           shadowElevation = 22f
         }
     )
@@ -1178,7 +1335,8 @@ private fun RankUpCardWithHalo(
         drawFilledOnly = true,
         cardW = cardWidth.toPx(),
         cardH = cardHeight.toPx(),
-        newStarScale = newStarScale
+        newStarScale = newStarScale,
+        shockwaveProgress = shockwaveProgress
       )
     }
   }
@@ -1189,7 +1347,8 @@ private fun DrawScope.drawHaloStars(
   drawFilledOnly: Boolean,
   cardW: Float,
   cardH: Float,
-  newStarScale: Float
+  newStarScale: Float,
+  shockwaveProgress: Float
 ) {
   val cx = size.width * 0.5f
   val cy = size.height * 0.5f
@@ -1208,9 +1367,22 @@ private fun DrawScope.drawHaloStars(
     val sy = cy + (ry * sin(angleRad)).toFloat()
 
     if (filled) {
-      val popScale = if (starNumber == newRank) newStarScale.coerceAtLeast(0.05f) else 1f
+      val isNewest = starNumber == newRank
+      val popScale = if (isNewest) newStarScale.coerceAtLeast(0.05f) else 1f
       val outerR = 19.dp.toPx() * popScale
       val innerR = 7.6.dp.toPx() * popScale
+
+      if (isNewest && shockwaveProgress in 0.01f..0.99f) {
+        val ringR = (14.dp + 30.dp * shockwaveProgress).toPx()
+        val ringAlpha = (1f - shockwaveProgress) * 0.85f
+        drawCircle(
+          color = P3Accent.copy(alpha = ringAlpha),
+          radius = ringR,
+          center = Offset(sx, sy),
+          style = Stroke(width = 2.5.dp.toPx() * (1f - shockwaveProgress * 0.5f))
+        )
+      }
+
       drawPath(
         path = createFivePointStarPath(Offset(sx, sy), outerR * 1.32f, innerR * 1.32f, -10f),
         color = P3Accent.copy(alpha = 0.34f)
@@ -1358,10 +1530,360 @@ private fun RankUpNumberAndBanner(
 }
 
 @Composable
+fun ReverseBondCinematicOverlay(
+  celebration: ReverseCelebration,
+  onContinue: () -> Unit
+) {
+  BackHandler(onBack = onContinue)
+
+  val slashEnter = remember(celebration) { Animatable(0f) }
+  val flipRotationZ = remember(celebration) { Animatable(-9f) }
+  val flipTwistY = remember(celebration) { Animatable(0f) }
+  val cardPunchScale = remember(celebration) { Animatable(0.86f) }
+  val stampEnter = remember(celebration) { Animatable(0f) }
+
+  val infinite = rememberInfiniteTransition(label = "reverse_ambient")
+  val driftPhase by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(3800, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Reverse
+    ),
+    label = "reverse_shard_drift"
+  )
+
+  LaunchedEffect(celebration) {
+    slashEnter.snapTo(0f)
+    flipRotationZ.snapTo(-9f)
+    flipTwistY.snapTo(0f)
+    cardPunchScale.snapTo(0.86f)
+    stampEnter.snapTo(0f)
+
+    launch { slashEnter.animateTo(1f, tween(280, easing = FastOutSlowInEasing)) }
+    launch {
+      cardPunchScale.animateTo(1.08f, tween(240, easing = FastOutSlowInEasing))
+      cardPunchScale.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
+    }
+    launch {
+      flipTwistY.animateTo(28f, tween(260, easing = FastOutSlowInEasing))
+      flipTwistY.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+    }
+    launch {
+      delay(90L)
+      flipRotationZ.animateTo(
+        targetValue = 171f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessLow)
+      )
+    }
+    delay(240L)
+    stampEnter.animateTo(1f, spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMedium))
+  }
+
+  val density = LocalDensity.current.density
+
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(Color(0xFF420006), Color(0xFF7A000C), Color(0xFF220003))
+        )
+      )
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onContinue
+      )
+      .systemBarsPadding()
+  ) {
+    val isLandscape = maxWidth > maxHeight
+    val cardWidth = if (isLandscape) {
+      (maxHeight * 0.44f).coerceIn(140.dp, 200.dp)
+    } else {
+      (maxWidth * 0.42f).coerceIn(148.dp, 196.dp)
+    }
+    val cardHeight = cardWidth * 1.48f
+
+    // Crimson shards + sweeping diagonal jet-black ribbons (matching P3R Reverse! screen)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+      val p = slashEnter.value.coerceIn(0f, 1f)
+      val drift = (driftPhase - 0.5f) * 14.dp.toPx()
+
+      // Scattered dark-crimson polygons
+      val shard1 = Path().apply {
+        moveTo(0f, h * 0.72f + drift)
+        lineTo(w * 0.14f, h * 0.68f + drift)
+        lineTo(w * 0.18f, h)
+        lineTo(0f, h)
+        close()
+      }
+      drawPath(shard1, color = Color(0xFF540008).copy(alpha = 0.85f * p))
+
+      val shard2 = Path().apply {
+        moveTo(w * 0.84f, h * 0.38f - drift)
+        lineTo(w, h * 0.44f - drift)
+        lineTo(w, h * 0.78f - drift)
+        lineTo(w * 0.78f, h * 0.68f - drift)
+        close()
+      }
+      drawPath(shard2, color = Color(0xFF4F0007).copy(alpha = 0.85f * p))
+
+      // Sweeping diagonal jet-black slash behind card & crossing center-right
+      val slashOffset = (1f - p) * -w * 0.35f
+      val blackSlash = Path().apply {
+        moveTo(0f, h * 0.12f + slashOffset)
+        lineTo(w * 0.88f, h * 0.52f)
+        lineTo(w * 0.24f, h * 0.66f)
+        lineTo(0f, h * 0.54f + slashOffset)
+        close()
+      }
+      drawPath(blackSlash, color = Color.Black.copy(alpha = 0.94f * p))
+
+      // Lower-center jet-black vertical/angled block behind Rank & Name
+      val lowerBlackSlash = Path().apply {
+        moveTo(w * 0.44f, h * 0.50f)
+        lineTo(w * 0.82f, h * 0.66f)
+        lineTo(w * 0.82f, h)
+        lineTo(w * 0.44f, h)
+        close()
+      }
+      drawPath(lowerBlackSlash, color = Color.Black.copy(alpha = 0.92f * p))
+
+      // Faint glowing crimson aura behind flipping card
+      drawRect(
+        brush = Brush.radialGradient(
+          colors = listOf(Color(0x55FF0D1B).copy(alpha = 0.45f * p), Color.Transparent),
+          center = Offset(if (isLandscape) w * 0.25f else w * 0.5f, if (isLandscape) h * 0.50f else h * 0.34f),
+          radius = size.minDimension * 0.48f
+        )
+      )
+    }
+
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(horizontal = 20.dp, vertical = 18.dp)
+    ) {
+      if (isLandscape) {
+        Row(
+          modifier = Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .widthIn(max = 840.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center
+        ) {
+          ArcanaCardCanvas(
+            arcanaName = celebration.arcana,
+            borderWidth = 2.dp,
+            cornerRadius = 3.dp,
+            modifier = Modifier
+              .size(width = cardWidth, height = cardHeight)
+              .graphicsLayer {
+                rotationZ = flipRotationZ.value
+                rotationY = flipTwistY.value
+                scaleX = cardPunchScale.value
+                scaleY = cardPunchScale.value
+                cameraDistance = 14f * density
+                shadowElevation = 24f
+              }
+          )
+          Spacer(modifier = Modifier.width(12.dp))
+          ReverseRankAndStampBlock(
+            celebration = celebration,
+            compact = false,
+            stampProgress = stampEnter.value
+          )
+        }
+      } else {
+        Column(
+          modifier = Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .widthIn(max = 460.dp)
+            .padding(bottom = 36.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          ArcanaCardCanvas(
+            arcanaName = celebration.arcana,
+            borderWidth = 2.dp,
+            cornerRadius = 3.dp,
+            modifier = Modifier
+              .size(width = cardWidth, height = cardHeight)
+              .graphicsLayer {
+                rotationZ = flipRotationZ.value
+                rotationY = flipTwistY.value
+                scaleX = cardPunchScale.value
+                scaleY = cardPunchScale.value
+                cameraDistance = 14f * density
+                shadowElevation = 24f
+              }
+          )
+          Spacer(modifier = Modifier.height(14.dp))
+          ReverseRankAndStampBlock(
+            celebration = celebration,
+            compact = true,
+            stampProgress = stampEnter.value
+          )
+        }
+      }
+
+      P3OkButton(
+        onClick = onContinue,
+        testTag = "btn_close_reverse",
+        badgeColor = Color(0xFFFF3A44),
+        modifier = Modifier.align(Alignment.BottomEnd)
+      )
+    }
+  }
+}
+
+@Composable
+private fun ReverseRankAndStampBlock(
+  celebration: ReverseCelebration,
+  compact: Boolean,
+  stampProgress: Float
+) {
+  val isDoubleDigit = celebration.rank >= 10
+  val numberSize = when {
+    compact && isDoubleDigit -> 96.sp
+    compact -> 114.sp
+    isDoubleDigit -> 114.sp
+    else -> 136.sp
+  }
+  val stampSize = if (compact) 46.sp else 58.sp
+  val arcanaSize = when {
+    celebration.arcana.length >= 13 -> if (compact) 28.sp else 36.sp
+    compact -> 38.sp
+    else -> 46.sp
+  }
+  val companionStyled = remember(celebration.name) {
+    val clean = celebration.name.trim().ifBlank { "Companion" }
+    buildAnnotatedString {
+      withStyle(SpanStyle(color = Color(0xFFFF1A24))) {
+        append(clean.take(1))
+      }
+      if (clean.length > 1) {
+        withStyle(SpanStyle(color = Color.White)) {
+          append(clean.substring(1))
+        }
+      }
+    }
+  }
+
+  Box(
+    modifier = Modifier.graphicsLayer {
+      val s = 0.88f + 0.12f * stampProgress
+      scaleX = s
+      scaleY = s
+      alpha = stampProgress.coerceIn(0f, 1f)
+      translationX = (1f - stampProgress) * 30f
+    }
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Center
+    ) {
+      Text(
+        text = "${celebration.rank}",
+        style = TextStyle(
+          fontFamily = AntonFontFamily,
+          fontSize = numberSize,
+          lineHeight = numberSize,
+          letterSpacing = if (isDoubleDigit) (-4).sp else 0.sp,
+          color = Color.White,
+          shadow = Shadow(
+            color = Color.Black,
+            offset = Offset(4f, 6f),
+            blurRadius = 6f
+          )
+        )
+      )
+      Spacer(modifier = Modifier.width(if (compact) 10.dp else 14.dp))
+      Column(
+        horizontalAlignment = Alignment.Start,
+        modifier = Modifier.padding(top = if (compact) 22.dp else 28.dp)
+      ) {
+        Text(
+          text = "RANK",
+          style = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = if (compact) 14.sp else 17.sp,
+            letterSpacing = 0.8.sp,
+            color = Color.White
+          )
+        )
+        Text(
+          text = celebration.arcana,
+          style = TextStyle(
+            fontFamily = InstrumentSerifFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = arcanaSize,
+            lineHeight = arcanaSize,
+            color = Color.White
+          ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(
+          modifier = Modifier
+            .widthIn(min = if (compact) 160.dp else 210.dp)
+            .background(
+              Brush.horizontalGradient(
+                colors = listOf(Color(0xCC000000), Color(0x66000000), Color.Transparent)
+              )
+            )
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+          Text(
+            text = companionStyled,
+            style = TextStyle(
+              fontFamily = InstrumentSerifFontFamily,
+              fontSize = if (compact) 19.sp else 22.sp
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+    }
+
+    // Slanted bright red "Reverse!" stamp overlapping the top of the Rank number
+    Text(
+      text = "Reverse!",
+      style = TextStyle(
+        fontFamily = AntonFontFamily,
+        fontStyle = FontStyle.Italic,
+        fontSize = stampSize,
+        lineHeight = stampSize,
+        color = Color(0xFFFF0D1B),
+        shadow = Shadow(
+          color = Color(0xCC000000),
+          offset = Offset(4f, 4f),
+          blurRadius = 6f
+        )
+      ),
+      modifier = Modifier
+        .align(Alignment.TopStart)
+        .padding(start = if (compact) 26.dp else 36.dp)
+        .graphicsLayer {
+          rotationZ = -9f
+        }
+    )
+  }
+}
+
+@Composable
 private fun P3OkButton(
   onClick: () -> Unit,
   testTag: String,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  badgeColor: Color = Color(0xFFA2EE00)
 ) {
   Row(
     modifier = modifier
@@ -1379,7 +1901,7 @@ private fun P3OkButton(
         .size(28.dp)
         .clip(CircleShape)
         .background(Color(0x55000000))
-        .border(2.2.dp, Color(0xFFA2EE00), CircleShape),
+        .border(2.2.dp, badgeColor, CircleShape),
       contentAlignment = Alignment.Center
     ) {
       Text(
@@ -1388,7 +1910,7 @@ private fun P3OkButton(
           fontFamily = PlusJakartaFontFamily,
           fontWeight = FontWeight.ExtraBold,
           fontSize = 15.sp,
-          color = Color(0xFFA2EE00)
+          color = badgeColor
         )
       )
     }

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -218,10 +218,11 @@ fun BondsListScreen(
               )
             }
           } else {
-            items(filteredLinks, key = { it.id }) { link ->
+            itemsIndexed(filteredLinks, key = { _, item -> item.id }) { idx, link ->
               SocialLinkRowCard(
                 link = link,
-                onClick = { onBondClick(link) }
+                onClick = { onBondClick(link) },
+                staggerIndex = idx
               )
             }
           }

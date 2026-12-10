@@ -1,9 +1,22 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -24,6 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,10 +62,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.model.ARCANAS
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.ui.theme.AntonFontFamily
@@ -61,6 +76,9 @@ import com.example.ui.theme.P4Ink
 import com.example.ui.theme.P5Accent
 import com.example.ui.theme.PlayfairFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Composable
 fun P3RListBackdrop(
@@ -70,11 +88,33 @@ fun P3RListBackdrop(
   val palette = LocalPersonaPalette.current
   val textMeasurer = rememberTextMeasurer()
 
+  val infinite = rememberInfiniteTransition(label = "p3r_list_motion")
+  val driftPhase by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(9000, easing = LinearEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "list_drift"
+  )
+  val pulsePhase by infinite.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(4200, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Reverse
+    ),
+    label = "list_pulse"
+  )
+
   Box(modifier = modifier.fillMaxSize()) {
     if (palette.mode == PersonaThemeMode.P3) {
       Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        val floatY = sin(driftPhase * 2.0 * PI).toFloat() * 10.dp.toPx()
+        val floatX = sin((driftPhase + 0.25f) * 2.0 * PI).toFloat() * 6.dp.toPx()
 
         drawRect(
           brush = Brush.linearGradient(
@@ -89,21 +129,24 @@ fun P3RListBackdrop(
           )
         )
 
-        // Bright cyan surface glare at top-left
+        // Breathing cyan surface glare at top-left
         drawRect(
           brush = Brush.radialGradient(
-            colors = listOf(Color(0x7026F2FF), Color.Transparent),
-            center = Offset(w * 0.14f, h * 0.06f),
-            radius = size.maxDimension * 0.55f
+            colors = listOf(
+              Color(0x7026F2FF).copy(alpha = 0.36f + 0.14f * pulsePhase),
+              Color.Transparent
+            ),
+            center = Offset(w * 0.14f + floatX, h * 0.06f),
+            radius = size.maxDimension * 0.56f
           )
         )
 
-        // Angled royal blue shard behind LIST header
+        // Floating angled royal blue shard behind LIST header
         val topShard = Path().apply {
-          moveTo(w * 0.18f, h * 0.04f)
-          lineTo(w * 0.34f, h * 0.12f)
-          lineTo(w * 0.24f, h * 0.25f)
-          lineTo(w * 0.08f, h * 0.16f)
+          moveTo(w * 0.18f + floatX * 0.5f, h * 0.04f + floatY * 0.4f)
+          lineTo(w * 0.34f + floatX * 0.5f, h * 0.12f + floatY * 0.4f)
+          lineTo(w * 0.24f + floatX * 0.5f, h * 0.25f + floatY * 0.4f)
+          lineTo(w * 0.08f + floatX * 0.5f, h * 0.16f + floatY * 0.4f)
           close()
         }
         drawPath(topShard, color = Color(0xFF0020A6).copy(alpha = 0.72f))
@@ -117,6 +160,16 @@ fun P3RListBackdrop(
           close()
         }
         drawPath(leftSlash, color = Color.White.copy(alpha = 0.16f))
+
+        // Diagonal drifting aqua prism streak across background
+        val midPrism = Path().apply {
+          moveTo(w * 0.62f + floatX, h * 0.10f - floatY * 0.5f)
+          lineTo(w * 0.78f + floatX, h * 0.17f - floatY * 0.5f)
+          lineTo(w * 0.58f + floatX, h * 0.54f - floatY * 0.5f)
+          lineTo(w * 0.44f + floatX, h * 0.47f - floatY * 0.5f)
+          close()
+        }
+        drawPath(midPrism, color = P3Accent.copy(alpha = 0.09f + 0.04f * pulsePhase))
 
         // Diagonal white/ice ribbon along lower-right edge with "SOCIAL LINK" watermark
         val rightRibbon = Path().apply {
@@ -150,9 +203,9 @@ fun P3RListBackdrop(
 
         // Subtle cyan water-caustic rings
         drawCircle(
-          color = P3Accent.copy(alpha = 0.12f),
-          radius = size.minDimension * 0.34f,
-          center = Offset(w * 0.72f, h * 0.68f),
+          color = P3Accent.copy(alpha = 0.11f + 0.05f * pulsePhase),
+          radius = size.minDimension * (0.33f + 0.02f * pulsePhase),
+          center = Offset(w * 0.72f, h * 0.68f + floatY * 0.3f),
           style = Stroke(width = 1.5.dp.toPx())
         )
       }
@@ -301,17 +354,112 @@ private fun rememberSlantedBarShape(skewPx: Float) = GenericShape { size, _ ->
 }
 
 @Composable
+fun ArcanaRomanBadgeCard(
+  arcanaName: String,
+  isMax: Boolean,
+  isReversed: Boolean,
+  modifier: Modifier = Modifier
+) {
+  val palette = LocalPersonaPalette.current
+  val roman = remember(arcanaName) {
+    val found = ARCANAS.firstOrNull { it.name.equals(arcanaName.trim(), ignoreCase = true) }?.roman
+    when {
+      found == null || found == "—" -> "★"
+      else -> found
+    }
+  }
+
+  val cardBg = when {
+    isReversed -> Color(0xFF2B0006)
+    palette.mode == PersonaThemeMode.P3 && isMax -> Color(0xFF0A101E)
+    palette.mode == PersonaThemeMode.P3 -> Color(0xFF03103D)
+    palette.mode == PersonaThemeMode.P4 -> P4Ink
+    else -> Color(0xFF14131A)
+  }
+  val outerBorder = when {
+    isReversed -> Color(0xFFFF1E2D)
+    palette.mode == PersonaThemeMode.P3 -> Color(0xFFE6FAFF)
+    palette.mode == PersonaThemeMode.P4 -> Color(0xFFFFE600)
+    else -> Color.White
+  }
+  val innerBorder = when {
+    isReversed -> Color(0xFFFF6B76).copy(alpha = 0.72f)
+    palette.mode == PersonaThemeMode.P3 && isMax -> Color.White.copy(alpha = 0.65f)
+    palette.mode == PersonaThemeMode.P3 -> Color(0xFF00D6FF).copy(alpha = 0.85f)
+    palette.mode == PersonaThemeMode.P4 -> P4Accent.copy(alpha = 0.85f)
+    else -> P5Accent.copy(alpha = 0.85f)
+  }
+
+  val fontSize = when {
+    roman.length <= 1 -> 21.sp
+    roman.length == 2 -> 19.sp
+    roman.length == 3 -> 16.sp
+    roman.length == 4 -> 13.5.sp
+    else -> 11.5.sp
+  }
+
+  Box(
+    modifier = modifier
+      .size(width = 40.dp, height = 56.dp)
+      .shadow(6.dp, RoundedCornerShape(2.dp))
+      .clip(RoundedCornerShape(2.dp))
+      .background(cardBg)
+      .border(1.5.dp, outerBorder, RoundedCornerShape(2.dp))
+      .padding(3.dp)
+      .border(1.dp, innerBorder, RoundedCornerShape(1.dp)),
+    contentAlignment = Alignment.Center
+  ) {
+    Text(
+      text = roman,
+      style = TextStyle(
+        fontFamily = AntonFontFamily,
+        fontSize = fontSize,
+        letterSpacing = (-0.3).sp,
+        color = if (isReversed) Color(0xFFFFD8DC) else Color.White
+      ),
+      maxLines = 1,
+      softWrap = false,
+      textAlign = TextAlign.Center
+    )
+  }
+}
+
+@Composable
 fun SocialLinkRowCard(
   link: SocialLink,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
-  cardBorderWidth: Dp = 1.5.dp
+  staggerIndex: Int = 0
 ) {
   val palette = LocalPersonaPalette.current
   val isMax = link.rankInt >= 10
+  val isReversed = link.reversed
   val density = LocalDensity.current
   val skewPx = remember(density) { with(density) { 10.dp.toPx() } }
   val barShape = remember(skewPx) { rememberSlantedBarShape(skewPx) }
+
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val pressScale by animateFloatAsState(
+    targetValue = if (isPressed) 0.975f else 1f,
+    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+    label = "row_press_scale"
+  )
+  val cardTiltZ by animateFloatAsState(
+    targetValue = if (isReversed) 171f else -9f,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
+    label = "row_card_tilt"
+  )
+
+  val enterAnim = remember { Animatable(0f) }
+  LaunchedEffect(link.id) {
+    enterAnim.snapTo(0f)
+    delay((staggerIndex.coerceIn(0, 8) * 28L))
+    enterAnim.animateTo(
+      targetValue = 1f,
+      animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+    )
+  }
 
   val topBg: Color
   val bottomBg: Color
@@ -321,10 +469,18 @@ fun SocialLinkRowCard(
   val outerBorderColor: Color
   val dividerColor: Color
 
-  when (palette.mode) {
-    PersonaThemeMode.P3 -> {
+  when {
+    isReversed -> {
+      topBg = Color(0xFF280005)
+      bottomBg = Color(0xFFB91C1C)
+      topTextColor = Color.White
+      rankLabelColor = Color(0xFFFF8A93)
+      bottomTextColor = Color.White
+      outerBorderColor = Color(0xFFFF1A24)
+      dividerColor = Color(0xFF0A0002)
+    }
+    palette.mode == PersonaThemeMode.P3 -> {
       if (isMax) {
-        // Matches Devil MAX highlighted card in P3R LIST screenshot
         topBg = Color.White
         bottomBg = Color.White
         topTextColor = Color(0xFF0A101E)
@@ -333,7 +489,6 @@ fun SocialLinkRowCard(
         outerBorderColor = Color(0xFFE61E2A)
         dividerColor = Color(0xFF0A101E)
       } else {
-        // Matches Temperance / Star / Moon / Sun bars in P3R LIST screenshot
         topBg = Color(0xFF03103D)
         bottomBg = Color(0xFF00D6FF)
         topTextColor = Color.White
@@ -343,7 +498,7 @@ fun SocialLinkRowCard(
         dividerColor = Color(0xFF010B28)
       }
     }
-    PersonaThemeMode.P4 -> {
+    palette.mode == PersonaThemeMode.P4 -> {
       topBg = if (isMax) P4Ink else Color(0xFFFFF8DF)
       bottomBg = P4Accent
       topTextColor = if (isMax) Color(0xFFFFE600) else P4Ink
@@ -352,7 +507,7 @@ fun SocialLinkRowCard(
       outerBorderColor = P4Ink
       dividerColor = P4Ink
     }
-    PersonaThemeMode.P5 -> {
+    else -> {
       topBg = if (isMax) P5Accent else Color(0xFF14131A)
       bottomBg = if (isMax) Color.White else P5Accent
       topTextColor = Color.White
@@ -377,7 +532,19 @@ fun SocialLinkRowCard(
     modifier = modifier
       .fillMaxWidth()
       .heightIn(min = 72.dp)
-      .clickable(role = Role.Button, onClick = onClick)
+      .graphicsLayer {
+        val e = enterAnim.value
+        alpha = e.coerceIn(0f, 1f)
+        translationX = (1f - e) * -28f
+        scaleX = pressScale
+        scaleY = pressScale
+      }
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        role = Role.Button,
+        onClick = onClick
+      )
       .minimumInteractiveComponentSize()
       .padding(vertical = 2.dp)
       .testTag("social_link_card_${link.id}")
@@ -390,14 +557,18 @@ fun SocialLinkRowCard(
         .padding(start = 22.dp)
         .shadow(4.dp, barShape)
         .clip(barShape)
-        .border(if (isMax && palette.mode == PersonaThemeMode.P3) 2.2.dp else 1.8.dp, outerBorderColor, barShape)
+        .border(
+          width = if ((isMax || isReversed) && palette.mode == PersonaThemeMode.P3) 2.2.dp else 1.8.dp,
+          color = outerBorderColor,
+          shape = barShape
+        )
     ) {
-      // Top band: Arcana name + RANK / MAX
+      // Top band: Arcana name + optional REV badge + RANK / MAX
       Row(
         modifier = Modifier
           .fillMaxWidth()
           .background(topBg)
-          .padding(start = 34.dp, end = 16.dp, top = 5.dp, bottom = 4.dp),
+          .padding(start = 32.dp, end = 16.dp, top = 5.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
@@ -415,7 +586,27 @@ fun SocialLinkRowCard(
           modifier = Modifier.weight(1f)
         )
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+
+        if (isReversed) {
+          Box(
+            modifier = Modifier
+              .padding(end = 6.dp)
+              .clip(RoundedCornerShape(2.dp))
+              .background(Color(0xFFFF1A24))
+              .padding(horizontal = 5.dp, vertical = 1.dp)
+          ) {
+            Text(
+              text = "REV",
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontStyle = FontStyle.Italic,
+                fontSize = 11.sp,
+                color = Color.White
+              )
+            )
+          }
+        }
 
         if (isMax) {
           Text(
@@ -455,7 +646,7 @@ fun SocialLinkRowCard(
         }
       }
 
-      // Crisp black divider between top Arcana bar and cyan Name/Role ribbon
+      // Crisp dark divider between top Arcana bar and lower Name/Role ribbon
       Box(
         modifier = Modifier
           .fillMaxWidth()
@@ -468,7 +659,7 @@ fun SocialLinkRowCard(
         modifier = Modifier
           .fillMaxWidth()
           .background(bottomBg)
-          .padding(start = 36.dp, end = 14.dp, top = 3.dp, bottom = 4.dp),
+          .padding(start = 34.dp, end = 14.dp, top = 3.dp, bottom = 4.dp),
         contentAlignment = Alignment.Center
       ) {
         Text(
@@ -486,19 +677,17 @@ fun SocialLinkRowCard(
       }
     }
 
-    // Protruding tilted Tarot Card overlapping the left edge
-    ArcanaCardCanvas(
+    // Protruding tilted P3R Roman Numeral Card overlapping the left edge (flips 180° when Reversed)
+    ArcanaRomanBadgeCard(
       arcanaName = link.arcana,
-      borderWidth = cardBorderWidth,
-      cornerRadius = 2.dp,
-      compact = true,
+      isMax = isMax,
+      isReversed = isReversed,
       modifier = Modifier
         .align(Alignment.CenterStart)
-        .offset(x = 2.dp)
+        .offset(x = 3.dp)
         .zIndex(1f)
-        .size(width = 44.dp, height = 64.dp)
         .graphicsLayer {
-          rotationZ = -8f
+          rotationZ = cardTiltZ
           shadowElevation = 10f
         }
     )

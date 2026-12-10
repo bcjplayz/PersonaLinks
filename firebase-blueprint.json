@@ -60,6 +60,10 @@
           "type": "string",
           "description": "Latest rank-up encounter memory note (0-500 chars)."
         },
+        "reversed": {
+          "type": "boolean",
+          "description": "Manual reversed Social Link state (true when manually reversed)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -71,7 +75,7 @@
           "description": "Last update timestamp written with FieldValue.serverTimestamp()."
         }
       },
-      "required": ["userId", "name", "role", "arcana", "rank", "description", "latestEventNote", "createdAt", "updatedAt"]
+      "required": ["userId", "name", "role", "arcana", "rank", "description", "latestEventNote", "reversed", "createdAt", "updatedAt"]
     },
     "SocialStat": {
       "title": "SocialStat",

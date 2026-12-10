@@ -49,6 +49,13 @@ data class ContractCeremonyState(
   val pendingMemoryAfter: RankUpCelebration? = null
 )
 
+data class ReverseCelebration(
+  val linkId: String,
+  val rank: Int,
+  val arcana: String,
+  val name: String
+)
+
 class PersonaViewModel(
   private val repository: PersonaRepository,
   private val soundEngine: PersonaSoundEngine,
@@ -72,6 +79,9 @@ class PersonaViewModel(
 
   private val _rankUpCelebration = MutableStateFlow<RankUpCelebration?>(null)
   val rankUpCelebration: StateFlow<RankUpCelebration?> = _rankUpCelebration.asStateFlow()
+
+  private val _reverseCelebration = MutableStateFlow<ReverseCelebration?>(null)
+  val reverseCelebration: StateFlow<ReverseCelebration?> = _reverseCelebration.asStateFlow()
 
   private val _eventMemoryTarget = MutableStateFlow<RankUpCelebration?>(null)
   val eventMemoryTarget: StateFlow<RankUpCelebration?> = _eventMemoryTarget.asStateFlow()
@@ -342,6 +352,11 @@ class PersonaViewModel(
   }
 
   fun triggerRankUp(link: SocialLink) {
+    if (link.reversed) {
+      soundEngine.playUiBack()
+      showToast("BOND IS REVERSED — RECONCILE FIRST")
+      return
+    }
     if (link.rankInt >= 10) {
       soundEngine.playUiBack()
       showToast("MAX RANK REACHED")
@@ -367,6 +382,54 @@ class PersonaViewModel(
         )
       }.onFailure {
         showToast(it.localizedMessage ?: "Failed to rank up bond")
+      }
+    }
+  }
+
+  fun triggerReverseBond(link: SocialLink) {
+    if (link.reversed) return
+    soundEngine.playUiPress()
+    viewModelScope.launch {
+      repository.setSocialLinkReversed(
+        userId = currentUserId,
+        linkId = link.id,
+        reversed = true,
+        latestEventNote = link.latestEventNote
+      ).onSuccess {
+        soundEngine.startReverseBond()
+        _reverseCelebration.value = ReverseCelebration(
+          linkId = link.id,
+          rank = link.rankInt,
+          arcana = link.arcana,
+          name = link.name
+        )
+      }.onFailure {
+        showToast(it.localizedMessage ?: "Failed to reverse bond")
+      }
+    }
+  }
+
+  fun dismissReverseSplash() {
+    if (_reverseCelebration.value == null) return
+    _reverseCelebration.value = null
+    soundEngine.stopReverseBond()
+    soundEngine.playUiPress()
+  }
+
+  fun triggerReconcileBond(link: SocialLink) {
+    if (!link.reversed) return
+    soundEngine.playUiPress()
+    viewModelScope.launch {
+      repository.setSocialLinkReversed(
+        userId = currentUserId,
+        linkId = link.id,
+        reversed = false,
+        latestEventNote = link.latestEventNote
+      ).onSuccess {
+        soundEngine.playReconcileBond()
+        showToast("BOND RECONCILED")
+      }.onFailure {
+        showToast(it.localizedMessage ?: "Failed to reconcile bond")
       }
     }
   }
@@ -566,8 +629,10 @@ class PersonaViewModel(
 
   fun resetAllData() {
     _rankUpCelebration.value = null
+    _reverseCelebration.value = null
     _contractCeremony.value = null
     _eventMemoryTarget.value = null
+    soundEngine.stopReverseBond()
     soundEngine.stopContractAudio()
     viewModelScope.launch {
       repository.resetAllUserData(currentUserId)

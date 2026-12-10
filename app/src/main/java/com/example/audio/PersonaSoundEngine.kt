@@ -71,6 +71,7 @@ class PersonaSoundEngine(context: Context) {
   @Volatile private var customAudioActive: Boolean = prefs.getBoolean(KEY_CUSTOM_AUDIO_ACTIVE, false)
 
   private var rankUpJob: Job? = null
+  private var reverseJob: Job? = null
   private var statUpJob: Job? = null
   private var voiceJob: Job? = null
   private var bgmJob: Job? = null
@@ -142,6 +143,7 @@ class PersonaSoundEngine(context: Context) {
     prefs.edit().putBoolean(KEY_SFX_ENABLED, enabled).apply()
     if (!enabled) {
       rankUpJob?.cancel()
+      reverseJob?.cancel()
       statUpJob?.cancel()
     }
   }
@@ -272,6 +274,32 @@ class PersonaSoundEngine(context: Context) {
     isRankUpActive = false
     if (!enteringMaxCeremony) {
       stopBgmImmediately()
+    }
+  }
+
+  fun startReverseBond() {
+    if (!sfxEnabled) return
+    reverseJob?.cancel()
+    reverseJob = scope.launch {
+      playSfx(SfxId.STREAK)
+      delay(140L)
+      playSfx(SfxId.CARD)
+      delay(180L)
+      playSfx(SfxId.BACK)
+    }
+  }
+
+  fun stopReverseBond() {
+    reverseJob?.cancel()
+  }
+
+  fun playReconcileBond() {
+    if (!sfxEnabled) return
+    reverseJob?.cancel()
+    reverseJob = scope.launch {
+      playSfx(SfxId.CARD)
+      delay(120L)
+      playSfx(SfxId.STAR)
     }
   }
 
@@ -546,6 +574,7 @@ class PersonaSoundEngine(context: Context) {
 
   fun releaseAll() {
     rankUpJob?.cancel()
+    reverseJob?.cancel()
     statUpJob?.cancel()
     voiceJob?.cancel()
     bgmJob?.cancel()
