@@ -73,6 +73,7 @@ import com.example.model.ARCANAS
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P4Accent
@@ -92,6 +93,7 @@ fun P3RListBackdrop(
   content: @Composable BoxScope.() -> Unit
 ) {
   val palette = LocalPersonaPalette.current
+  val isDarkHour = LocalIsDarkHour.current
   val textMeasurer = rememberTextMeasurer()
   val density = LocalDensity.current.density
 
@@ -132,29 +134,66 @@ fun P3RListBackdrop(
           val h = size.height
           val floatY = sin(driftPhase * 2.0 * PI).toFloat() * 10.dp.toPx()
           val floatX = sin((driftPhase + 0.25f) * 2.0 * PI).toFloat() * 6.dp.toPx()
+          val waveRad = driftPhase * 2f * PI.toFloat()
 
+          val bgColors = if (isDarkHour) {
+            listOf(
+              Color(0xFF0A4016),
+              Color(0xFF05290F),
+              Color(0xFF03180B),
+              Color(0xFF010D06)
+            )
+          } else {
+            listOf(
+              Color(0xFF009AE8),
+              Color(0xFF0055CE),
+              Color(0xFF002488),
+              Color(0xFF00145C)
+            )
+          }
           drawRect(
             brush = Brush.linearGradient(
-              colors = listOf(
-                Color(0xFF009AE8),
-                Color(0xFF0055CE),
-                Color(0xFF002488),
-                Color(0xFF00145C)
-              ),
+              colors = bgColors,
               start = Offset(0f, 0f),
               end = Offset(w, h)
             )
           )
 
+          val glowColor = if (isDarkHour) Color(0x7039FF66) else Color(0x7026F2FF)
+          val accentRingColor = if (isDarkHour) Color(0xFF56FF7A) else P3Accent
+
           drawRect(
             brush = Brush.radialGradient(
               colors = listOf(
-                Color(0x7026F2FF).copy(alpha = 0.36f + 0.14f * pulsePhase),
+                glowColor.copy(alpha = 0.34f + 0.14f * pulsePhase),
                 Color.Transparent
               ),
               center = Offset(w * 0.14f + floatX, h * 0.06f),
               radius = size.maxDimension * 0.56f
             )
+          )
+
+          // Persona 3 Reload sweeping aquatic wave ribbon across upper canvas
+          val waveBand = Path().apply {
+            moveTo(0f, h * 0.12f)
+            val steps = 24
+            for (i in 0..steps) {
+              val t = i.toFloat() / steps
+              val x = w * t
+              val y = h * (0.11f + 0.05f * t) + sin(t * 3.8f + waveRad) * 16.dp.toPx()
+              lineTo(x, y)
+            }
+            for (i in steps downTo 0) {
+              val t = i.toFloat() / steps
+              val x = w * t
+              val y = h * (0.24f + 0.06f * t) + cos(t * 3.2f - waveRad) * 14.dp.toPx()
+              lineTo(x, y)
+            }
+            close()
+          }
+          drawPath(
+            path = waveBand,
+            color = if (isDarkHour) Color(0x2256FF7A) else Color(0x2278EFFF)
           )
 
           val topShard = Path().apply {
@@ -164,7 +203,10 @@ fun P3RListBackdrop(
             lineTo(w * 0.08f + floatX * 0.5f, h * 0.16f + floatY * 0.4f)
             close()
           }
-          drawPath(topShard, color = Color(0xFF0020A6).copy(alpha = 0.72f))
+          drawPath(
+            topShard,
+            color = (if (isDarkHour) Color(0xFF043B13) else Color(0xFF0020A6)).copy(alpha = 0.72f)
+          )
 
           val leftSlash = Path().apply {
             moveTo(w * 0.42f, h * 0.36f)
@@ -173,7 +215,7 @@ fun P3RListBackdrop(
             lineTo(0f, h * 0.78f)
             close()
           }
-          drawPath(leftSlash, color = Color.White.copy(alpha = 0.16f))
+          drawPath(leftSlash, color = Color.White.copy(alpha = 0.12f))
 
           val midPrism = Path().apply {
             moveTo(w * 0.62f + floatX, h * 0.10f - floatY * 0.5f)
@@ -182,7 +224,7 @@ fun P3RListBackdrop(
             lineTo(w * 0.44f + floatX, h * 0.47f - floatY * 0.5f)
             close()
           }
-          drawPath(midPrism, color = P3Accent.copy(alpha = 0.09f + 0.04f * pulsePhase))
+          drawPath(midPrism, color = accentRingColor.copy(alpha = 0.09f + 0.04f * pulsePhase))
 
           val rightRibbon = Path().apply {
             moveTo(w * 1.05f, h * 0.18f)
@@ -191,15 +233,18 @@ fun P3RListBackdrop(
             lineTo(w * 0.46f, h * 0.80f)
             close()
           }
-          drawPath(rightRibbon, color = Color(0x28D4F6FF))
+          drawPath(
+            rightRibbon,
+            color = if (isDarkHour) Color(0x2439FF66) else Color(0x28D4F6FF)
+          )
 
           val watermark = textMeasurer.measure(
-            text = "SOCIAL LINK",
+            text = if (isDarkHour) "DARK HOUR" else "SOCIAL LINK",
             style = TextStyle(
               fontFamily = AntonFontFamily,
               fontSize = (minOf(w, h) * 0.082f / density).sp,
               letterSpacing = 1.5.sp,
-              color = Color.White.copy(alpha = 0.20f)
+              color = Color.White.copy(alpha = 0.18f)
             ),
             maxLines = 1
           )
@@ -214,10 +259,16 @@ fun P3RListBackdrop(
           }
 
           drawCircle(
-            color = P3Accent.copy(alpha = 0.11f + 0.05f * pulsePhase),
+            color = accentRingColor.copy(alpha = 0.12f + 0.05f * pulsePhase),
             radius = size.minDimension * (0.33f + 0.02f * pulsePhase),
             center = Offset(w * 0.72f, h * 0.68f + floatY * 0.3f),
             style = Stroke(width = 1.5.dp.toPx())
+          )
+          drawCircle(
+            color = accentRingColor.copy(alpha = 0.07f + 0.03f * pulsePhase),
+            radius = size.minDimension * (0.24f + 0.015f * pulsePhase),
+            center = Offset(w * 0.72f, h * 0.68f + floatY * 0.3f),
+            style = Stroke(width = 1.dp.toPx())
           )
         }
       }
@@ -464,6 +515,7 @@ fun PersonaSectionHeader(
   modifier: Modifier = Modifier
 ) {
   val palette = LocalPersonaPalette.current
+  val isDarkHour = LocalIsDarkHour.current
   Row(
     modifier = modifier
       .fillMaxWidth()
@@ -473,20 +525,30 @@ fun PersonaSectionHeader(
   ) {
     when (palette.mode) {
       PersonaThemeMode.P3 -> {
-        Text(
-          text = title.uppercase(),
-          style = MaterialTheme.typography.displayMedium.copy(
-            fontFamily = AntonFontFamily,
-            fontStyle = FontStyle.Italic,
-            fontSize = 36.sp,
-            color = Color.White,
-            shadow = Shadow(
-              color = Color(0xCC001858),
-              offset = Offset(4f, 4f),
-              blurRadius = 6f
+        val p3AccentBar = if (isDarkHour) Color(0xFF56FF7A) else P3Accent
+        Column {
+          Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.displayMedium.copy(
+              fontFamily = AntonFontFamily,
+              fontStyle = FontStyle.Italic,
+              fontSize = 35.sp,
+              color = Color.White,
+              shadow = Shadow(
+                color = if (isDarkHour) Color(0xCC023A12) else Color(0xCC001858),
+                offset = Offset(4f, 4f),
+                blurRadius = 6f
+              )
             )
           )
-        )
+          Box(
+            modifier = Modifier
+              .width(72.dp)
+              .height(3.5.dp)
+              .graphicsLayer { rotationZ = -2f }
+              .background(p3AccentBar)
+          )
+        }
       }
       PersonaThemeMode.P4 -> {
         // White-outlined ink display header matching P4 "S.Link" pill

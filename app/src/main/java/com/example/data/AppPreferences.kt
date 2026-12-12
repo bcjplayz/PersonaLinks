@@ -11,8 +11,35 @@ class AppPreferences(context: Context) {
       prefs.edit().putBoolean(KEY_ALLOW_DUPLICATE_ARCANA, value).apply()
     }
 
-  private companion object {
-    const val PREFS_NAME = "slink_ui_prefs"
-    const val KEY_ALLOW_DUPLICATE_ARCANA = "allow_duplicate_arcana"
+  var afterSchoolStartMinutes: Int
+    get() = prefs.getInt(KEY_AFTER_SCHOOL_START_MIN, DEFAULT_AFTER_SCHOOL_START_MIN)
+      .coerceIn(MIN_AFTER_SCHOOL_START_MIN, MAX_AFTER_SCHOOL_START_MIN)
+    set(value) {
+      val clamped = value.coerceIn(MIN_AFTER_SCHOOL_START_MIN, MAX_AFTER_SCHOOL_START_MIN)
+      prefs.edit().putInt(KEY_AFTER_SCHOOL_START_MIN, clamped).apply()
+    }
+
+  var lastDayTransitionDateKey: String?
+    get() = prefs.getString(KEY_LAST_DAY_TRANSITION_DATE, null)
+    set(value) {
+      prefs.edit().putString(KEY_LAST_DAY_TRANSITION_DATE, value).apply()
+    }
+
+  var lastMidnightOverlayDateKey: String?
+    get() = prefs.getString(KEY_LAST_MIDNIGHT_DATE, null)
+    set(value) {
+      prefs.edit().putString(KEY_LAST_MIDNIGHT_DATE, value).apply()
+    }
+
+  companion object {
+    private const val PREFS_NAME = "slink_ui_prefs"
+    private const val KEY_ALLOW_DUPLICATE_ARCANA = "allow_duplicate_arcana"
+    private const val KEY_AFTER_SCHOOL_START_MIN = "after_school_start_minutes"
+    private const val KEY_LAST_DAY_TRANSITION_DATE = "last_day_transition_date_key"
+    private const val KEY_LAST_MIDNIGHT_DATE = "last_midnight_overlay_date_key"
+
+    const val DEFAULT_AFTER_SCHOOL_START_MIN = 13 * 60 // 1:00 PM
+    const val MIN_AFTER_SCHOOL_START_MIN = 13 * 60     // 1:00 PM
+    const val MAX_AFTER_SCHOOL_START_MIN = 16 * 60 + 45 // 4:45 PM
   }
 }

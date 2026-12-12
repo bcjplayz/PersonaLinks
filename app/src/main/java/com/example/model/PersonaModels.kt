@@ -35,11 +35,13 @@ enum class BondSortOption(val label: String) {
 }
 
 enum class DayPeriod(val title: String) {
-  EARLY_MORNING("EARLY MORNING"),
-  MORNING("MORNING"),
-  AFTERNOON("AFTERNOON"),
-  EVENING("EVENING"),
-  NIGHT("NIGHT")
+  EARLY_MORNING("Early Morning"),
+  MORNING("Morning"),
+  LUNCH_TIME("Lunch Time"),
+  AFTER_SCHOOL("After School"),
+  EVENING("Evening"),
+  LATE_NIGHT("Late Night"),
+  DARK_HOUR("Dark Hour")
 }
 
 data class ArcanaDefinition(
@@ -245,10 +247,14 @@ sealed interface UiState<out T> {
 data class MoonPhaseInfo(
   val name: String,
   val phaseIndex: Int, // 0..7
-  val emoji: String
+  val emoji: String,
+  val cycleFraction: Float, // 0f = New Moon, 0.5f = Full Moon
+  val daysUntilFullMoon: Int
 )
 
 object LunarClockHelper {
+  private const val SYNODIC_MONTH = 29.5305882
+
   fun getMoonPhase(date: Date = Date()): MoonPhaseInfo {
     val cal = Calendar.getInstance().apply { time = date }
     var year = cal.get(Calendar.YEAR)
@@ -261,51 +267,95 @@ object LunarClockHelper {
     val c = 365.25 * year
     val e = 30.6 * month
     var jd = c + e + day - 694039.09
-    jd /= 29.5305882
-    val bInt = jd.toInt()
-    jd -= bInt
-    var phase = kotlin.math.round(jd * 8.0).toInt()
+    jd /= SYNODIC_MONTH
+    val bInt = kotlin.math.floor(jd).toInt()
+    val frac = (jd - bInt).coerceIn(0.0, 0.999999)
+    var phase = kotlin.math.round(frac * 8.0).toInt()
     if (phase >= 8 || phase < 0) phase = 0
 
+    val distToFull = ((0.5 - frac) + 1.0) % 1.0
+    val daysToFull = if (phase == 4) {
+      0
+    } else {
+      kotlin.math.ceil(distToFull * SYNODIC_MONTH).toInt().coerceIn(1, 29)
+    }
+
     return when (phase) {
-      0 -> MoonPhaseInfo("New Moon", 0, "🌑")
-      1 -> MoonPhaseInfo("Waxing Crescent", 1, "🌒")
-      2 -> MoonPhaseInfo("First Quarter", 2, "🌓")
-      3 -> MoonPhaseInfo("Waxing Gibbous", 3, "🌔")
-      4 -> MoonPhaseInfo("Full Moon", 4, "🌕")
-      5 -> MoonPhaseInfo("Waning Gibbous", 5, "🌖")
-      6 -> MoonPhaseInfo("Third Quarter", 6, "🌗")
-      else -> MoonPhaseInfo("Waning Crescent", 7, "🌘")
+      0 -> MoonPhaseInfo("New Moon", 0, "🌑", frac.toFloat(), daysToFull)
+      1 -> MoonPhaseInfo("Waxing Crescent", 1, "🌒", frac.toFloat(), daysToFull)
+      2 -> MoonPhaseInfo("First Quarter", 2, "🌓", frac.toFloat(), daysToFull)
+      3 -> MoonPhaseInfo("Waxing Gibbous", 3, "🌔", frac.toFloat(), daysToFull)
+      4 -> MoonPhaseInfo("Full Moon", 4, "🌕", frac.toFloat(), 0)
+      5 -> MoonPhaseInfo("Waning Gibbous", 5, "🌖", frac.toFloat(), daysToFull)
+      6 -> MoonPhaseInfo("Third Quarter", 6, "🌗", frac.toFloat(), daysToFull)
+      else -> MoonPhaseInfo("Waning Crescent", 7, "🌘", frac.toFloat(), daysToFull)
     }
   }
 
-  fun currentPeriodAndClock(date: Date = Date()): Triple<DayPeriod, String, String> {
+  fun periodFor(
+    hour24: Int,
+    minute: Int,
+    afterSchoolStartMinutes: Int = 13 * 60
+  ): DayPeriod {
+    val totalMinutes = hour24.coerceIn(0, 23) * 60 + minute.coerceIn(0, 59)
+    val clampedAfterSchool = afterSchoolStartMinutes.coerceIn(13 * 60, 16 * 60 + 45)
+    return when {
+      totalMinutes < 60 -> DayPeriod.DARK_HOUR             // 12:00 AM - 12:59 AM
+      totalMinutes < 9 * 60 -> DayPeriod.EARLY_MORNING     // 1:00 AM - 8:59 AM
+      totalMinutes < 12 * 60 -> DayPeriod.MORNING          // 9:00 AM - 11:59 AM
+      totalMinutes < clampedAfterSchool -> DayPeriod.LUNCH_TIME // 12:00 PM - (After School - 1m)
+      totalMinutes < 17 * 60 -> DayPeriod.AFTER_SCHOOL     // After School - 4:59 PM
+      totalMinutes < 21 * 60 -> DayPeriod.EVENING          // 5:00 PM - 8:59 PM
+      else -> DayPeriod.LATE_NIGHT                         // 9:00 PM - 11:59 PM
+    }
+  }
+
+  fun currentPeriodAndClock(
+    date: Date = Date(),
+    afterSchoolStartMinutes: Int = 13 * 60
+  ): Triple<DayPeriod, String, String> {
     val cal = Calendar.getInstance().apply { time = date }
     val month = cal.get(Calendar.MONTH) + 1
     val day = cal.get(Calendar.DAY_OF_MONTH)
     val dow = when (cal.get(Calendar.DAY_OF_WEEK)) {
-      Calendar.SUNDAY -> "SUN"
-      Calendar.MONDAY -> "MON"
-      Calendar.TUESDAY -> "TUE"
-      Calendar.WEDNESDAY -> "WED"
-      Calendar.THURSDAY -> "THU"
-      Calendar.FRIDAY -> "FRI"
-      else -> "SAT"
+      Calendar.SUNDAY -> "Sun"
+      Calendar.MONDAY -> "Mon"
+      Calendar.TUESDAY -> "Tue"
+      Calendar.WEDNESDAY -> "Wed"
+      Calendar.THURSDAY -> "Thu"
+      Calendar.FRIDAY -> "Fri"
+      else -> "Sat"
     }
     val hour24 = cal.get(Calendar.HOUR_OF_DAY)
     val minute = cal.get(Calendar.MINUTE)
-    val period = when (hour24) {
-      in 5..7 -> DayPeriod.EARLY_MORNING
-      in 8..11 -> DayPeriod.MORNING
-      in 12..16 -> DayPeriod.AFTERNOON
-      in 17..20 -> DayPeriod.EVENING
-      else -> DayPeriod.NIGHT
-    }
+    val period = periodFor(hour24, minute, afterSchoolStartMinutes)
     val ampm = if (hour24 >= 12) "PM" else "AM"
     val h12 = if (hour24 % 12 == 0) 12 else hour24 % 12
     val minStr = minute.toString().padStart(2, '0')
     val dateStr = "$month/$day $dow"
     val clockStr = "$h12:$minStr $ampm"
     return Triple(period, dateStr, clockStr)
+  }
+
+  fun dateKeyFor(date: Date = Date()): String {
+    val cal = Calendar.getInstance().apply { time = date }
+    val y = cal.get(Calendar.YEAR)
+    val m = (cal.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
+    val d = cal.get(Calendar.DAY_OF_MONTH).toString().padStart(2, '0')
+    return "$y-$m-$d"
+  }
+
+  fun formatMinutesAsClock(totalMinutes: Int): String {
+    val clamped = totalMinutes.coerceIn(0, 23 * 60 + 59)
+    val hour24 = clamped / 60
+    val minute = clamped % 60
+    val ampm = if (hour24 >= 12) "PM" else "AM"
+    val h12 = if (hour24 % 12 == 0) 12 else hour24 % 12
+    return "$h12:${minute.toString().padStart(2, '0')} $ampm"
+  }
+
+  fun isWeekend(date: Date = Date()): Boolean {
+    val dow = Calendar.getInstance().apply { time = date }.get(Calendar.DAY_OF_WEEK)
+    return dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
   }
 }

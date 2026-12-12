@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +64,10 @@ import com.example.data.PersonaRepository
 import com.example.data.attemptAutoSignIn
 import com.example.data.authStateFlow
 import com.example.data.signOutUser
+import com.example.model.DayPeriod
+import com.example.model.LunarClockHelper
 import com.example.model.MainTab
+import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.ui.components.AddEditBondDialog
 import com.example.ui.components.AddStatTaskDialog
@@ -71,9 +75,12 @@ import com.example.ui.components.BrokenBondCinematicOverlay
 import com.example.ui.components.CompanionDossierOverlay
 import com.example.ui.components.ConfirmActionDialog
 import com.example.ui.components.ContractAwakeningOverlay
+import com.example.ui.components.DarkHourTransitionOverlay
+import com.example.ui.components.DayTransitionOverlay
 import com.example.ui.components.EventMemoryDialog
 import com.example.ui.components.MusicNoteParticlesLayer
 import com.example.ui.components.NoteParticle
+import com.example.ui.components.PersonaCalendarDialog
 import com.example.ui.components.PersonaHeaderBar
 import com.example.ui.components.PersonaToastBanner
 import com.example.ui.components.RankUpCinematicOverlay
@@ -86,6 +93,7 @@ import com.example.ui.screens.SocialStatsScreen
 import com.example.ui.screens.StatusHomeScreen
 import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.SLinkTheme
 import com.example.viewmodel.PersonaViewModel
@@ -198,6 +206,16 @@ fun SLinkMainApp(
   val bgmEnabled by viewModel.bgmEnabled.collectAsStateWithLifecycle()
   val romanceRouteEnabled by viewModel.romanceRouteEnabled.collectAsStateWithLifecycle()
   val allowDuplicateArcana by viewModel.allowDuplicateArcana.collectAsStateWithLifecycle()
+  val afterSchoolStartMinutes by viewModel.afterSchoolStartMinutes.collectAsStateWithLifecycle()
+  val currentClockDate by viewModel.currentClockDate.collectAsStateWithLifecycle()
+  val darkHourStrikeActive by viewModel.darkHourStrikeActive.collectAsStateWithLifecycle()
+  val dayTransitionTarget by viewModel.dayTransitionTarget.collectAsStateWithLifecycle()
+  val calendarModalVisible by viewModel.calendarModalVisible.collectAsStateWithLifecycle()
+
+  val isDarkHour = remember(themeMode, currentClockDate, afterSchoolStartMinutes) {
+    themeMode == PersonaThemeMode.P3 &&
+      LunarClockHelper.currentPeriodAndClock(currentClockDate, afterSchoolStartMinutes).first == DayPeriod.DARK_HOUR
+  }
 
   val lifecycleOwner = LocalLifecycleOwner.current
   DisposableEffect(lifecycleOwner, viewModel) {
@@ -294,17 +312,20 @@ fun SLinkMainApp(
   }
 
   SLinkTheme(mode = themeMode) {
-    val palette = LocalPersonaPalette.current
+    CompositionLocalProvider(LocalIsDarkHour provides isDarkHour) {
+      val palette = LocalPersonaPalette.current
 
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .background(palette.appBackgroundBrush)
-    ) {
-      Column(modifier = Modifier.fillMaxSize()) {
-        PersonaHeaderBar(
-          onDateTimeClick = { viewModel.triggerTimeTransition() }
-        )
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(palette.appBackgroundBrush)
+      ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+          PersonaHeaderBar(
+            currentDate = currentClockDate,
+            afterSchoolStartMinutes = afterSchoolStartMinutes,
+            onDateTimeClick = { viewModel.openCalendarModal() }
+          )
 
         Box(modifier = Modifier.weight(1f)) {
           when (selectedTab) {
@@ -383,12 +404,16 @@ fun SLinkMainApp(
               bgmEnabled = bgmEnabled,
               romanceRouteEnabled = romanceRouteEnabled,
               allowDuplicateArcana = allowDuplicateArcana,
+              afterSchoolStartMinutes = afterSchoolStartMinutes,
               userEmail = userEmail,
               onSelectTheme = { viewModel.setTheme(it) },
               onToggleSfx = { viewModel.setSfxEnabled(it) },
               onToggleBgm = { viewModel.setBgmEnabled(it) },
               onToggleRomanceRoute = { viewModel.setRomanceRouteEnabled(it) },
               onToggleAllowDuplicateArcana = { viewModel.setAllowDuplicateArcana(it) },
+              onUpdateAfterSchoolStartMinutes = { viewModel.setAfterSchoolStartMinutes(it) },
+              onPreviewDarkHour = { viewModel.triggerDarkHourStrike(isPreview = true) },
+              onPreviewDayTransition = { viewModel.triggerDayTransition(currentClockDate) },
               onLoadAudioClick = {
                 viewModel.playMenuOpen()
                 audioPickerLauncher.launch(arrayOf("audio/*"))
@@ -496,6 +521,29 @@ fun SLinkMainApp(
       // P3R Diagonal Slash Time-Change Transition
       TimeTransitionOverlay(period = timeSlashPeriod)
 
+      // Interactive Calendar Modal
+      if (calendarModalVisible) {
+        PersonaCalendarDialog(
+          currentDate = currentClockDate,
+          afterSchoolStartMinutes = afterSchoolStartMinutes,
+          onDismiss = { viewModel.closeCalendarModal() },
+          onPreviewDarkHour = { viewModel.triggerDarkHourStrike(isPreview = true) },
+          onPreviewDayTransition = { targetDate -> viewModel.triggerDayTransition(targetDate) }
+        )
+      }
+
+      // Midnight Dark Hour Strike Overlay (fires at 00:00 or preview)
+      DarkHourTransitionOverlay(
+        visible = darkHourStrikeActive,
+        onDismiss = { viewModel.dismissDarkHourStrike() }
+      )
+
+      // P3 Reload Day Transition Screen (fires on first open after 1:00 AM or preview)
+      DayTransitionOverlay(
+        date = dayTransitionTarget,
+        onDismiss = { viewModel.dismissDayTransition() }
+      )
+
       // Floating Stat-Up Musical Notes
       MusicNoteParticlesLayer(
         particles = particles,
@@ -598,6 +646,7 @@ fun SLinkMainApp(
         )
       }
     }
+    }
   }
 }
 
@@ -607,14 +656,30 @@ private fun PersonaBottomNavBar(
   onSelectTab: (MainTab) -> Unit
 ) {
   val palette = LocalPersonaPalette.current
+  val isDarkHour = LocalIsDarkHour.current
+  val navBgColor = if (palette.mode == PersonaThemeMode.P3 && isDarkHour) {
+    Color(0xFF041709)
+  } else {
+    palette.navBg
+  }
+  val navDividerColor = if (palette.mode == PersonaThemeMode.P3 && isDarkHour) {
+    Color(0xFF39FF66)
+  } else {
+    palette.borderColor
+  }
+  val activeTintColor = if (palette.mode == PersonaThemeMode.P3 && isDarkHour) {
+    Color(0xFF56FF7A)
+  } else {
+    palette.navActive
+  }
 
   Column(
     modifier = Modifier
       .fillMaxWidth()
-      .background(palette.navBg)
+      .background(navBgColor)
       .navigationBarsPadding()
   ) {
-    HorizontalDivider(thickness = 2.dp, color = palette.borderColor)
+    HorizontalDivider(thickness = 2.dp, color = navDividerColor)
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -631,36 +696,49 @@ private fun PersonaBottomNavBar(
           MainTab.STATS -> Icons.Default.Star
           MainTab.SYSTEM -> Icons.Default.Settings
         }
-        val tint = if (isSelected) palette.navActive else palette.navInactive
-        val bg = if (isSelected) Color.White.copy(alpha = 0.08f) else Color.Transparent
+        val tint = if (isSelected) activeTintColor else palette.navInactive
+        val bg = if (isSelected) Color.White.copy(alpha = 0.09f) else Color.Transparent
 
-        Column(
+        Box(
           modifier = Modifier
             .weight(1f)
             .height(62.dp)
             .background(bg)
             .clickable(role = Role.Tab, onClick = { onSelectTab(tab) })
             .minimumInteractiveComponentSize()
-            .testTag("nav_tab_${tab.name.lowercase()}"),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center
+            .testTag("nav_tab_${tab.name.lowercase()}")
         ) {
-          Icon(
-            imageVector = icon,
-            contentDescription = tab.label,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-          )
-          Text(
-            text = tab.label.uppercase(),
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontSize = 10.sp,
-              letterSpacing = 0.4.sp,
-              color = tint
-            ),
-            maxLines = 1
-          )
+          if (isSelected && palette.mode == PersonaThemeMode.P3) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .align(Alignment.TopCenter)
+                .background(activeTintColor)
+            )
+          }
+          Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = tab.label,
+              tint = tint,
+              modifier = Modifier.size(20.dp)
+            )
+            Text(
+              text = tab.label.uppercase(),
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontSize = 10.sp,
+                letterSpacing = 0.4.sp,
+                color = tint
+              ),
+              maxLines = 1
+            )
+          }
         }
       }
     }

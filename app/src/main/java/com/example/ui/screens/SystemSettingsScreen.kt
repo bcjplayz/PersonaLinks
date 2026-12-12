@@ -1,10 +1,14 @@
 package com.example.ui.screens
 
+import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,16 +23,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.LunarClockHelper
 import com.example.model.PersonaThemeMode
 import com.example.ui.components.PersonaCtaButton
 import com.example.ui.components.PersonaSectionHeader
@@ -39,8 +48,10 @@ import com.example.ui.theme.P3OnAccent
 import com.example.ui.theme.P4Accent
 import com.example.ui.theme.P4Ink
 import com.example.ui.theme.P5Accent
+import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SeverDangerRed
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SystemSettingsScreen(
   activeTheme: PersonaThemeMode,
@@ -49,12 +60,16 @@ fun SystemSettingsScreen(
   bgmEnabled: Boolean,
   romanceRouteEnabled: Boolean,
   allowDuplicateArcana: Boolean,
+  afterSchoolStartMinutes: Int,
   userEmail: String?,
   onSelectTheme: (PersonaThemeMode) -> Unit,
   onToggleSfx: (Boolean) -> Unit,
   onToggleBgm: (Boolean) -> Unit,
   onToggleRomanceRoute: (Boolean) -> Unit,
   onToggleAllowDuplicateArcana: (Boolean) -> Unit,
+  onUpdateAfterSchoolStartMinutes: (Int) -> Unit,
+  onPreviewDarkHour: () -> Unit,
+  onPreviewDayTransition: () -> Unit,
   onLoadAudioClick: () -> Unit,
   onPreviewAudioClick: () -> Unit,
   onClearAudioClick: () -> Unit,
@@ -65,6 +80,13 @@ fun SystemSettingsScreen(
   modifier: Modifier = Modifier
 ) {
   val palette = LocalPersonaPalette.current
+  val context = LocalContext.current
+  val afterSchoolLabel = remember(afterSchoolStartMinutes) {
+    LunarClockHelper.formatMinutesAsClock(afterSchoolStartMinutes)
+  }
+  val lunchEndLabel = remember(afterSchoolStartMinutes) {
+    LunarClockHelper.formatMinutesAsClock(afterSchoolStartMinutes - 1)
+  }
 
   Box(
     modifier = modifier.fillMaxSize(),
@@ -144,6 +166,144 @@ fun SystemSettingsScreen(
             checked = allowDuplicateArcana,
             onCheckedChange = onToggleAllowDuplicateArcana
           )
+        }
+      }
+
+      // 3. Calendar & Time of Day Configuration
+      item {
+        SystemCardSection(title = "CALENDAR & TIME OF DAY") {
+          Text(
+            text = "AFTER SCHOOL START TIME",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontSize = 13.sp,
+              letterSpacing = 0.7.sp,
+              color = palette.textMain
+            )
+          )
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = "Lunch Time runs 12:00 PM – $lunchEndLabel. After School runs $afterSchoolLabel – 4:59 PM.",
+            style = MaterialTheme.typography.bodySmall.copy(
+              color = palette.textMuted,
+              lineHeight = 18.sp
+            )
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            PersonaCtaButton(
+              text = "-15 MIN",
+              onClick = { onUpdateAfterSchoolStartMinutes((afterSchoolStartMinutes - 15).coerceIn(13 * 60, 16 * 60 + 45)) },
+              backgroundColor = palette.cardBackground,
+              contentColor = palette.textMain,
+              testTag = "btn_after_school_minus",
+              modifier = Modifier.weight(1f)
+            )
+            PersonaCtaButton(
+              text = afterSchoolLabel,
+              onClick = {
+                val initHour = (afterSchoolStartMinutes / 60).coerceIn(13, 16)
+                val initMin = (afterSchoolStartMinutes % 60).coerceIn(0, 59)
+                TimePickerDialog(
+                  context,
+                  { _, pickedHour, pickedMin ->
+                    val chosenTotal = (pickedHour * 60 + pickedMin).coerceIn(13 * 60, 16 * 60 + 45)
+                    onUpdateAfterSchoolStartMinutes(chosenTotal)
+                  },
+                  initHour,
+                  initMin,
+                  false
+                ).show()
+              },
+              testTag = "btn_after_school_picker",
+              modifier = Modifier.weight(1.4f)
+            )
+            PersonaCtaButton(
+              text = "+15 MIN",
+              onClick = { onUpdateAfterSchoolStartMinutes((afterSchoolStartMinutes + 15).coerceIn(13 * 60, 16 * 60 + 45)) },
+              backgroundColor = palette.cardBackground,
+              contentColor = palette.textMain,
+              testTag = "btn_after_school_plus",
+              modifier = Modifier.weight(1f)
+            )
+          }
+
+          Spacer(modifier = Modifier.height(8.dp))
+          val presets = listOf(
+            13 * 60 to "1:00 PM",
+            14 * 60 to "2:00 PM",
+            14 * 60 + 30 to "2:30 PM",
+            15 * 60 to "3:00 PM",
+            15 * 60 + 30 to "3:30 PM"
+          )
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            presets.forEach { (presetMinutes, label) ->
+              val selected = afterSchoolStartMinutes == presetMinutes
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(if (selected) palette.accentMain else palette.inputBg)
+                  .border(1.5.dp, if (selected) palette.accentMain else palette.borderColor.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                  .clickable(role = Role.Button) {
+                    onUpdateAfterSchoolStartMinutes(presetMinutes)
+                  }
+                  .minimumInteractiveComponentSize()
+                  .padding(horizontal = 10.dp, vertical = 6.dp)
+                  .testTag("after_school_preset_$presetMinutes"),
+                contentAlignment = Alignment.Center
+              ) {
+                Text(
+                  text = label,
+                  style = TextStyle(
+                    fontFamily = PlusJakartaFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 11.5.sp,
+                    color = if (selected) palette.onAccent else palette.textMain
+                  )
+                )
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(10.dp))
+          Text(
+            text = "Dark Hour (12:00 AM – 12:59 AM) strikes automatically at midnight. Day Transitions play once per day when opening the app after 1:00 AM.",
+            style = MaterialTheme.typography.bodySmall.copy(
+              color = palette.textMuted,
+              fontSize = 11.sp,
+              lineHeight = 16.sp
+            )
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            PersonaCtaButton(
+              text = "TEST DARK HOUR",
+              onClick = onPreviewDarkHour,
+              backgroundColor = Color(0xFF0A4D18),
+              contentColor = Color(0xFF56FF7A),
+              testTag = "btn_test_dark_hour",
+              modifier = Modifier.weight(1f)
+            )
+            PersonaCtaButton(
+              text = "TEST DAY SCREEN",
+              onClick = onPreviewDayTransition,
+              backgroundColor = Color(0xFF0047A8),
+              contentColor = Color.White,
+              testTag = "btn_test_day_transition",
+              modifier = Modifier.weight(1f)
+            )
+          }
         }
       }
 

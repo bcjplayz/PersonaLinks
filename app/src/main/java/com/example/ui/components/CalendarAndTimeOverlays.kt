@@ -1,0 +1,1126 @@
+package com.example.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.model.DayPeriod
+import com.example.model.LunarClockHelper
+import com.example.model.PersonaThemeMode
+import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.LocalIsDarkHour
+import com.example.ui.theme.LocalPersonaPalette
+import com.example.ui.theme.P3Accent
+import com.example.ui.theme.PlusJakartaFontFamily
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private data class FloatingClockSpec(
+  val xFraction: Float,
+  val yFraction: Float,
+  val tiltDeg: Float,
+  val scale: Float,
+  val preStrikeText: String,
+  val strikeText: String,
+  val driftXDir: Float,
+  val driftYDir: Float,
+  val baseAlpha: Float
+)
+
+private val FLOATING_DARK_HOUR_CLOCKS = listOf(
+  FloatingClockSpec(0.18f, 0.44f, -11f, 0.72f, "11:59", "00:00", -1f, 0.4f, 0.50f),
+  FloatingClockSpec(0.68f, 0.46f, -7f, 1.04f, "11:59", "12:00", 0.9f, -0.5f, 0.88f),
+  FloatingClockSpec(0.37f, 0.56f, 6f, 0.78f, "23:59", "00:00", -0.8f, 0.9f, 0.68f),
+  FloatingClockSpec(0.67f, 0.64f, 12f, 1.15f, "11:59.56", "00:00.00", 1.1f, 0.8f, 0.95f),
+  FloatingClockSpec(0.79f, 0.19f, -28f, 0.66f, "11:59.58", "00:00.00", 1.2f, -1.1f, 0.36f),
+  FloatingClockSpec(0.27f, 0.52f, -14f, 0.58f, "11:59.59", "00:00.00", -1.1f, -0.4f, 0.44f),
+  FloatingClockSpec(0.19f, 0.27f, 15f, 0.62f, "23:59.59", "00:00.00", -0.9f, -1.0f, 0.40f)
+)
+
+@Composable
+fun DarkHourTransitionOverlay(
+  visible: Boolean,
+  onDismiss: () -> Unit
+) {
+  if (!visible) return
+
+  BackHandler(enabled = true) { onDismiss() }
+
+  val timeline = remember { Animatable(0f) }
+  LaunchedEffect(visible) {
+    timeline.snapTo(0f)
+    timeline.animateTo(
+      targetValue = 1f,
+      animationSpec = tween(durationMillis = 3350, easing = LinearEasing)
+    )
+  }
+
+  val p = timeline.value
+  val textMeasurer = rememberTextMeasurer()
+  val density = LocalDensity.current.density
+
+  // Key phases matching Image 3 (6HK5TM_ddb6b2c6.gif):
+  // 0.00..0.42: floating 11:59/23:59 digital clocks + central Roman clock ticking rapidly to XII
+  // 0.42..0.66: midnight strike (00:00:00), emerald shockwave, shattering shards & drifting clocks
+  // 0.66..0.88: Dark Hour emerald glow & title emblem
+  // 0.88..1.00: clean fade out
+  val globalAlpha = when {
+    p < 0.06f -> (p / 0.06f)
+    p > 0.88f -> ((1f - p) / 0.12f).coerceIn(0f, 1f)
+    else -> 1f
+  }
+  val strikeProgress = ((p - 0.42f) / 0.24f).coerceIn(0f, 1f)
+  val afterStrike = p >= 0.42f
+  val greenWashAlpha = ((p - 0.38f) / 0.30f).coerceIn(0f, 1f) * 0.72f
+  val flashAlpha = if (p in 0.41f..0.52f) {
+    (1f - ((p - 0.41f) / 0.11f)).coerceIn(0f, 1f) * 0.58f
+  } else {
+    0f
+  }
+  val bannerAlpha = when {
+    p < 0.54f -> 0f
+    p < 0.68f -> (p - 0.54f) / 0.14f
+    p > 0.86f -> ((1f - p) / 0.14f).coerceIn(0f, 1f)
+    else -> 1f
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .alpha(globalAlpha)
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null
+      ) {
+        if (p > 0.25f) onDismiss()
+      }
+      .testTag("dark_hour_strike_overlay"),
+    contentAlignment = Alignment.Center
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+      val center = Offset(w * 0.5f, h * 0.46f)
+      val clockRadius = size.minDimension * 0.22f
+
+      // Deep midnight darkening + eerie Dark Hour emerald wash
+      drawRect(color = Color(0xFF020704).copy(alpha = 0.86f))
+      if (greenWashAlpha > 0f) {
+        drawRect(
+          brush = Brush.radialGradient(
+            colors = listOf(
+              Color(0xFF1DFF5E).copy(alpha = greenWashAlpha * 0.65f),
+              Color(0xFF0A6121).copy(alpha = greenWashAlpha * 0.85f),
+              Color(0xFF021608).copy(alpha = greenWashAlpha)
+            ),
+            center = center,
+            radius = size.maxDimension * 0.75f
+          )
+        )
+      }
+
+      // Expanding emerald shockwave rings upon 00:00 strike
+      if (strikeProgress > 0f) {
+        val waveRadius = clockRadius + strikeProgress * size.maxDimension * 0.72f
+        drawCircle(
+          color = Color(0xFF56FF7A).copy(alpha = (1f - strikeProgress) * 0.78f),
+          radius = waveRadius,
+          center = center,
+          style = Stroke(width = (10f * (1f - strikeProgress * 0.7f)).dp.toPx())
+        )
+        drawCircle(
+          color = Color.White.copy(alpha = (1f - strikeProgress) * 0.5f),
+          radius = waveRadius * 0.76f,
+          center = center,
+          style = Stroke(width = 2.dp.toPx())
+        )
+      }
+
+      // Central translucent Roman-numeral analog clock face
+      val dialAlpha = (1f - strikeProgress * 0.82f).coerceIn(0.08f, 0.92f)
+      val dialScale = 1f + strikeProgress * 0.22f
+      val rDial = clockRadius * dialScale
+      val ringColor = if (afterStrike) Color(0xFFA8FFBE) else Color.White
+
+      drawCircle(
+        color = ringColor.copy(alpha = dialAlpha * 0.58f),
+        radius = rDial,
+        center = center,
+        style = Stroke(width = 3.5.dp.toPx())
+      )
+      drawCircle(
+        color = ringColor.copy(alpha = dialAlpha * 0.30f),
+        radius = rDial * 0.80f,
+        center = center,
+        style = Stroke(width = 1.5.dp.toPx())
+      )
+
+      // 12 hour ticks + cardinal Roman numerals (XII, III, VI, IX)
+      val romans = listOf("XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI")
+      for (i in 0 until 12) {
+        val angleRad = (-90f + i * 30f) * PI.toFloat() / 180f
+        val shatterOffset = if (strikeProgress > 0f) {
+          Offset(
+            x = cos(angleRad) * strikeProgress * 46.dp.toPx(),
+            y = sin(angleRad) * strikeProgress * 46.dp.toPx()
+          )
+        } else {
+          Offset.Zero
+        }
+        val tickStart = Offset(
+          x = center.x + shatterOffset.x + cos(angleRad) * (rDial * 0.82f),
+          y = center.y + shatterOffset.y + sin(angleRad) * (rDial * 0.82f)
+        )
+        val tickEnd = Offset(
+          x = center.x + shatterOffset.x + cos(angleRad) * (rDial * 0.96f),
+          y = center.y + shatterOffset.y + sin(angleRad) * (rDial * 0.96f)
+        )
+        drawLine(
+          color = ringColor.copy(alpha = dialAlpha * 0.65f),
+          start = tickStart,
+          end = tickEnd,
+          strokeWidth = if (i % 3 == 0) 2.5.dp.toPx() else 1.2.dp.toPx()
+        )
+
+        if (i % 3 == 0) {
+          val labelLayout = textMeasurer.measure(
+            text = romans[i],
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontSize = 13.sp,
+              color = ringColor.copy(alpha = dialAlpha * 0.78f)
+            )
+          )
+          val numDist = rDial * 0.68f
+          drawText(
+            textLayoutResult = labelLayout,
+            topLeft = Offset(
+              x = center.x + shatterOffset.x + cos(angleRad) * numDist - labelLayout.size.width / 2f,
+              y = center.y + shatterOffset.y + sin(angleRad) * numDist - labelLayout.size.height / 2f
+            )
+          )
+        }
+      }
+
+      // Sweeping clock hands converging directly onto 12 (XII) at strike time (p = 0.42)
+      val approach = (p / 0.42f).coerceIn(0f, 1f)
+      val minuteDeg = -28f * (1f - approach) - 90f
+      val hourDeg = -6f * (1f - approach) - 90f
+      val secDeg = (-50f + 50f * approach) - 90f
+
+      val hourRad = hourDeg * PI.toFloat() / 180f
+      val minRad = minuteDeg * PI.toFloat() / 180f
+      val secRad = secDeg * PI.toFloat() / 180f
+
+      drawLine(
+        color = Color.White.copy(alpha = dialAlpha * 0.88f),
+        start = center,
+        end = Offset(center.x + cos(hourRad) * rDial * 0.48f, center.y + sin(hourRad) * rDial * 0.48f),
+        strokeWidth = 4.dp.toPx(),
+        cap = StrokeCap.Round
+      )
+      drawLine(
+        color = Color.White.copy(alpha = dialAlpha * 0.92f),
+        start = center,
+        end = Offset(center.x + cos(minRad) * rDial * 0.72f, center.y + sin(minRad) * rDial * 0.72f),
+        strokeWidth = 2.6.dp.toPx(),
+        cap = StrokeCap.Round
+      )
+      drawLine(
+        color = Color(0xFF56FF7A).copy(alpha = dialAlpha),
+        start = center,
+        end = Offset(center.x + cos(secRad) * rDial * 0.80f, center.y + sin(secRad) * rDial * 0.80f),
+        strokeWidth = 1.5.dp.toPx(),
+        cap = StrokeCap.Round
+      )
+
+      // Scattered tilted floating 7-segment digital clocks (matching Image 3)
+      FLOATING_DARK_HOUR_CLOCKS.forEachIndexed { idx, spec ->
+        val appearStart = idx * 0.032f
+        val localIn = ((p - appearStart) / 0.14f).coerceIn(0f, 1f)
+        val localOut = (1f - strikeProgress * 1.15f).coerceIn(0f, 1f)
+        val clockAlpha = spec.baseAlpha * localIn * localOut
+        if (clockAlpha > 0.02f) {
+          val liveText = if (afterStrike) {
+            spec.strikeText
+          } else if (spec.preStrikeText.contains(".56") && p > 0.22f) {
+            val sec = 56 + ((p - 0.22f) / 0.20f * 4f).toInt().coerceIn(0, 3)
+            "11:59.$sec"
+          } else {
+            spec.preStrikeText
+          }
+
+          val cx = w * spec.xFraction + spec.driftXDir * strikeProgress * 64.dp.toPx()
+          val cy = h * spec.yFraction + spec.driftYDir * strikeProgress * 56.dp.toPx()
+          val fontSize = (24f * spec.scale).sp
+          val color = if (afterStrike) Color(0xFF9EFFB4) else Color.White
+
+          val layout = textMeasurer.measure(
+            text = liveText,
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontStyle = FontStyle.Italic,
+              fontSize = fontSize,
+              letterSpacing = 1.6.sp,
+              color = color.copy(alpha = clockAlpha),
+              shadow = Shadow(
+                color = if (afterStrike) Color(0xFF00FF44).copy(alpha = clockAlpha * 0.65f) else Color.White.copy(alpha = clockAlpha * 0.35f),
+                offset = Offset.Zero,
+                blurRadius = 10f
+              )
+            ),
+            maxLines = 1
+          )
+          rotate(degrees = spec.tiltDeg + spec.driftXDir * strikeProgress * 16f, pivot = Offset(cx, cy)) {
+            drawText(
+              textLayoutResult = layout,
+              topLeft = Offset(cx - layout.size.width / 2f, cy - layout.size.height / 2f)
+            )
+          }
+        }
+      }
+
+      // Midnight flash burst
+      if (flashAlpha > 0f) {
+        drawRect(color = Color(0xFFD8FFE2).copy(alpha = flashAlpha))
+      }
+    }
+
+    // Dark Hour emerald title banner after midnight strike
+    if (bannerAlpha > 0.01f) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+          .alpha(bannerAlpha)
+          .padding(horizontal = 24.dp)
+      ) {
+        Text(
+          text = "00:00:00",
+          style = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 15.sp,
+            letterSpacing = 4.sp,
+            color = Color(0xFFB5FFCA)
+          )
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = "DARK HOUR",
+          style = TextStyle(
+            fontFamily = AntonFontFamily,
+            fontStyle = FontStyle.Italic,
+            fontSize = 54.sp,
+            letterSpacing = 2.sp,
+            color = Color(0xFF56FF7A),
+            shadow = Shadow(
+              color = Color(0xE602240B),
+              offset = Offset(6f, 6f),
+              blurRadius = 8f
+            )
+          ),
+          textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+          text = "THE HIDDEN HOUR BETWEEN DAYS",
+          style = TextStyle(
+            fontFamily = PlusJakartaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            letterSpacing = 2.2.sp,
+            color = Color.White.copy(alpha = 0.85f)
+          ),
+          textAlign = TextAlign.Center
+        )
+      }
+    }
+  }
+}
+
+@Composable
+fun DayTransitionOverlay(
+  date: Date?,
+  onDismiss: () -> Unit
+) {
+  if (date == null) return
+
+  BackHandler(enabled = true) { onDismiss() }
+
+  val timeline = remember(date) { Animatable(0f) }
+  LaunchedEffect(date) {
+    timeline.snapTo(0f)
+    timeline.animateTo(
+      targetValue = 1f,
+      animationSpec = tween(durationMillis = 3250, easing = LinearEasing)
+    )
+  }
+
+  val p = timeline.value
+  val slideEase = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
+  // First 0.20s reveals canvas, 0.20..1.15s slides yesterday -> today smoothly into target spot,
+  // 1.15..2.85s pulses concentric cyan target rings, 2.85..3.25s fades out.
+  val railSlide = slideEase.transform(((p - 0.08f) / 0.36f).coerceIn(0f, 1f))
+  val ringPulse = ((p - 0.36f) / 0.45f).coerceIn(0f, 1f)
+  val overallAlpha = when {
+    p < 0.08f -> p / 0.08f
+    p > 0.86f -> ((1f - p) / 0.14f).coerceIn(0f, 1f)
+    else -> 1f
+  }
+
+  val targetCal = remember(date) {
+    Calendar.getInstance().apply {
+      time = date
+      set(Calendar.HOUR_OF_DAY, 12)
+      set(Calendar.MINUTE, 0)
+      set(Calendar.SECOND, 0)
+      set(Calendar.MILLISECOND, 0)
+    }
+  }
+  val yearText = remember(date) { targetCal.get(Calendar.YEAR).toString() }
+  val monthNumText = remember(date) { (targetCal.get(Calendar.MONTH) + 1).toString() }
+  val monthNameText = remember(date) {
+    SimpleDateFormat("MMMM", Locale.US).format(targetCal.time)
+  }
+
+  val textMeasurer = rememberTextMeasurer()
+  val density = LocalDensity.current.density
+
+  // Matches Image 4 (Persona_3_Reload_20240118175227_578137f4.jpg)
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .alpha(overallAlpha)
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null
+      ) {
+        if (p > 0.18f) onDismiss()
+      }
+      .testTag("day_transition_overlay")
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+
+      // 1. Deep navy Persona 3 Reload background (#0F1726)
+      drawRect(color = Color(0xFF0F1726))
+
+      // 2. Bold diagonal royal-blue band sloping downward left -> right (#0047A8)
+      val bandPath = Path().apply {
+        moveTo(0f, h * 0.21f)
+        lineTo(w, h * 0.56f)
+        lineTo(w, h * 0.77f)
+        lineTo(0f, h * 0.42f)
+        close()
+      }
+      drawPath(
+        path = bandPath,
+        brush = Brush.horizontalGradient(
+          colors = listOf(Color(0xFF00409E), Color(0xFF004DBB), Color(0xFF003B94))
+        )
+      )
+
+      // 3. Year, Month Name & Giant Month Numeral on the left inside the blue band
+      val yearLayout = textMeasurer.measure(
+        text = yearText,
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 20.sp,
+          color = Color.White
+        )
+      )
+      val monthNameLayout = textMeasurer.measure(
+        text = monthNameText,
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.Bold,
+          fontSize = 15.sp,
+          color = Color.White.copy(alpha = 0.94f)
+        )
+      )
+      val monthBigLayout = textMeasurer.measure(
+        text = monthNumText,
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.Black,
+          fontSize = 72.sp,
+          color = Color.White
+        )
+      )
+
+      val bandLeftCenterY = h * 0.315f
+      drawText(
+        textLayoutResult = yearLayout,
+        topLeft = Offset(w * 0.08f, bandLeftCenterY - 22.dp.toPx())
+      )
+      drawText(
+        textLayoutResult = monthNameLayout,
+        topLeft = Offset(w * 0.08f, bandLeftCenterY + 2.dp.toPx())
+      )
+      drawText(
+        textLayoutResult = monthBigLayout,
+        topLeft = Offset(w * 0.25f, bandLeftCenterY - monthBigLayout.size.height * 0.52f)
+      )
+
+      // 4. Concentric cyan/blue target rings around today's focal node in the blue band
+      val targetFocus = Offset(w * 0.56f, h * 0.50f)
+      val ringAlpha = (0.38f + 0.38f * railSlide)
+      drawCircle(
+        color = Color(0xFF42A8FF).copy(alpha = ringAlpha * 0.28f),
+        radius = 44.dp.toPx(),
+        center = targetFocus
+      )
+      drawCircle(
+        color = Color(0xFF2CD4FF).copy(alpha = ringAlpha * 0.45f),
+        radius = 30.dp.toPx(),
+        center = targetFocus
+      )
+      drawCircle(
+        color = Color(0xFF47CEFF).copy(alpha = ringAlpha * 0.72f),
+        radius = (58.dp.toPx() + ringPulse * 26.dp.toPx()),
+        center = targetFocus,
+        style = Stroke(width = 6.dp.toPx())
+      )
+      if (ringPulse > 0.05f) {
+        drawCircle(
+          color = Color(0xFF7BEBFF).copy(alpha = (1f - ringPulse) * 0.65f),
+          radius = (68.dp.toPx() + ringPulse * 54.dp.toPx()),
+          center = targetFocus,
+          style = Stroke(width = 2.5.dp.toPx())
+        )
+      }
+
+      // 5. Crisp diagonal white rail line from lower-left up through target node to upper-right
+      val railP1 = Offset(w * 0.14f, h * 0.88f)
+      val railP2 = Offset(w * 1.04f, h * 0.14f)
+      drawLine(
+        color = Color.White,
+        start = railP1,
+        end = railP2,
+        strokeWidth = 2.6.dp.toPx()
+      )
+
+      // Direction vector along the diagonal rail
+      val dx = railP2.x - railP1.x
+      val dy = railP2.y - railP1.y
+      val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+      val ux = dx / len
+      val uy = dy / len
+      // Perpendicular normal (pointing down-right for spheres, up-left for numbers)
+      val nx = -uy
+      val ny = ux
+
+      // Anchor point where offset=0 settles at targetFocus + normal * (-26.dp)
+      val railAnchor = Offset(w * 0.60f, h * 0.505f)
+      val spacing = (size.minDimension * 0.25f)
+      // Slide from yesterday (-1) to today (0)
+      val animatedShift = (1f - railSlide) * 1.0f
+
+      for (offsetDays in -3..4) {
+        val dayCal = (targetCal.clone() as Calendar).apply {
+          add(Calendar.DAY_OF_MONTH, offsetDays)
+        }
+        val dayNum = dayCal.get(Calendar.DAY_OF_MONTH).toString()
+        val dowInt = dayCal.get(Calendar.DAY_OF_WEEK)
+        val dowLabel = when (dowInt) {
+          Calendar.SUNDAY -> "SUN"
+          Calendar.MONDAY -> "MON"
+          Calendar.TUESDAY -> "TUE"
+          Calendar.WEDNESDAY -> "WED"
+          Calendar.THURSDAY -> "THU"
+          Calendar.FRIDAY -> "FRI"
+          else -> "SAT"
+        }
+
+        val posAlong = (offsetDays + animatedShift) * spacing
+        val basePos = Offset(railAnchor.x + ux * posAlong, railAnchor.y + uy * posAlong)
+        val labelPos = Offset(basePos.x - nx * 28.dp.toPx(), basePos.y - ny * 28.dp.toPx())
+        val spherePos = Offset(basePos.x + nx * 28.dp.toPx(), basePos.y + ny * 28.dp.toPx())
+
+        if (labelPos.x in -120f..(w + 120f) && labelPos.y in -120f..(h + 120f)) {
+          val isTargetToday = offsetDays == 0
+          val numLayout = textMeasurer.measure(
+            text = dayNum,
+            style = TextStyle(
+              fontFamily = PlusJakartaFontFamily,
+              fontWeight = FontWeight.Black,
+              fontSize = if (isTargetToday) 32.sp else 29.sp,
+              color = Color.White
+            )
+          )
+          val dowLayout = textMeasurer.measure(
+            text = dowLabel,
+            style = TextStyle(
+              fontFamily = PlusJakartaFontFamily,
+              fontWeight = FontWeight.ExtraBold,
+              fontSize = 13.sp,
+              letterSpacing = 0.8.sp,
+              color = Color.White
+            )
+          )
+          val totalW = numLayout.size.width + 6.dp.toPx() + dowLayout.size.width
+          val startX = labelPos.x - totalW * 0.5f
+          val numTopY = labelPos.y - numLayout.size.height * 0.5f
+          val dowLeft = startX + numLayout.size.width + 6.dp.toPx()
+          val dowTopY = labelPos.y - dowLayout.size.height * 0.35f
+
+          drawText(textLayoutResult = numLayout, topLeft = Offset(startX, numTopY))
+          drawText(textLayoutResult = dowLayout, topLeft = Offset(dowLeft, dowTopY))
+
+          // Cyan underline for SAT, Crimson Red underline for SUN (just like Image 4!)
+          if (dowInt == Calendar.SATURDAY || dowInt == Calendar.SUNDAY) {
+            val barColor = if (dowInt == Calendar.SATURDAY) Color(0xFF33D6FF) else Color(0xFFE63B3B)
+            drawRect(
+              color = barColor,
+              topLeft = Offset(dowLeft, dowTopY + dowLayout.size.height + 1.5.dp.toPx()),
+              size = Size(dowLayout.size.width.toFloat(), 3.dp.toPx())
+            )
+          }
+
+          // White day spheres vs Today's yellow-core ring sphere
+          val sphereR = 14.dp.toPx()
+          drawCircle(
+            color = Color.Black.copy(alpha = 0.35f),
+            radius = sphereR,
+            center = Offset(spherePos.x - 2.dp.toPx(), spherePos.y + 3.dp.toPx())
+          )
+          if (isTargetToday) {
+            drawCircle(
+              color = Color(0xFFFFE600),
+              radius = sphereR * 0.78f,
+              center = spherePos
+            )
+            drawCircle(
+              color = Color.White,
+              radius = sphereR + 2.dp.toPx(),
+              center = spherePos,
+              style = Stroke(width = 2.6.dp.toPx())
+            )
+          } else {
+            drawCircle(
+              color = Color.White,
+              radius = sphereR,
+              center = spherePos
+            )
+          }
+        }
+      }
+
+      // 6. Subtle tap hint in bottom-right
+      val hintLayout = textMeasurer.measure(
+        text = "TAP TO CONTINUE",
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.Bold,
+          fontSize = 10.sp,
+          letterSpacing = 1.6.sp,
+          color = Color.White.copy(alpha = 0.45f)
+        )
+      )
+      drawText(
+        textLayoutResult = hintLayout,
+        topLeft = Offset(w - hintLayout.size.width - 18.dp.toPx(), h - 36.dp.toPx())
+      )
+    }
+  }
+}
+
+@Composable
+fun PersonaCalendarDialog(
+  currentDate: Date,
+  afterSchoolStartMinutes: Int,
+  onDismiss: () -> Unit,
+  onPreviewDarkHour: () -> Unit,
+  onPreviewDayTransition: (Date) -> Unit
+) {
+  val palette = LocalPersonaPalette.current
+  val isDarkHour = LocalIsDarkHour.current
+
+  val todayCal = remember(currentDate) {
+    Calendar.getInstance().apply { time = currentDate }
+  }
+  val todayKey = remember(currentDate) { LunarClockHelper.dateKeyFor(currentDate) }
+  var displayedMonthOffset by remember { mutableIntStateOf(0) }
+  var selectedInspectDate by remember(currentDate) { mutableStateOf(currentDate) }
+
+  val displayedMonthCal = remember(currentDate, displayedMonthOffset) {
+    (todayCal.clone() as Calendar).apply {
+      set(Calendar.DAY_OF_MONTH, 1)
+      add(Calendar.MONTH, displayedMonthOffset)
+    }
+  }
+  val monthTitle = remember(displayedMonthCal.timeInMillis) {
+    SimpleDateFormat("MMMM yyyy", Locale.US).format(displayedMonthCal.time).uppercase()
+  }
+  val daysInMonth = displayedMonthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+  val firstDayOffset = displayedMonthCal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY // 0..6
+
+  val (currentPeriod, _, clockStr) = remember(currentDate, afterSchoolStartMinutes) {
+    LunarClockHelper.currentPeriodAndClock(currentDate, afterSchoolStartMinutes)
+  }
+  val inspectedMoon = remember(selectedInspectDate) {
+    LunarClockHelper.getMoonPhase(selectedInspectDate)
+  }
+  val inspectedTitle = remember(selectedInspectDate) {
+    SimpleDateFormat("EEE, MMM d, yyyy", Locale.US).format(selectedInspectDate)
+  }
+  val afterSchoolLabel = remember(afterSchoolStartMinutes) {
+    LunarClockHelper.formatMinutesAsClock(afterSchoolStartMinutes)
+  }
+  val lunchEndLabel = remember(afterSchoolStartMinutes) {
+    LunarClockHelper.formatMinutesAsClock(afterSchoolStartMinutes - 1)
+  }
+
+  val p3DialogAccent = if (palette.mode == PersonaThemeMode.P3 && isDarkHour) {
+    Color(0xFF56FF7A)
+  } else {
+    palette.accentMain
+  }
+  val cardBg = if (palette.mode == PersonaThemeMode.P4) Color(0xFFFFFCE0) else Color(0xFF04132C)
+  val cardText = if (palette.mode == PersonaThemeMode.P4) palette.textMain else Color.White
+  val cardMuted = if (palette.mode == PersonaThemeMode.P4) palette.textMuted else Color(0xFF9AC2EC)
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(Color.Black.copy(alpha = 0.72f))
+        .statusBarsPadding()
+        .padding(14.dp),
+      contentAlignment = Alignment.Center
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .widthIn(max = 520.dp)
+          .clip(RoundedCornerShape(6.dp))
+          .background(cardBg)
+          .border(2.dp, p3DialogAccent, RoundedCornerShape(6.dp))
+          .verticalScroll(rememberScrollState())
+          .padding(14.dp)
+          .testTag("calendar_modal_root")
+      ) {
+        // Header row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            P3RMoonPhaseBadge(
+              cycleFraction = inspectedMoon.cycleFraction,
+              isDarkHour = isDarkHour,
+              modifier = Modifier.size(30.dp)
+            )
+            Column {
+              Text(
+                text = "CALENDAR & LUNAR SCHEDULE",
+                style = TextStyle(
+                  fontFamily = AntonFontFamily,
+                  fontStyle = FontStyle.Italic,
+                  fontSize = 20.sp,
+                  letterSpacing = 0.8.sp,
+                  color = cardText
+                )
+              )
+              Text(
+                text = "$inspectedTitle · ${inspectedMoon.name.uppercase()} (${if (inspectedMoon.daysUntilFullMoon == 0) "FULL MOON" else "LIMIT ${inspectedMoon.daysUntilFullMoon}d"})",
+                style = MaterialTheme.typography.labelSmall.copy(
+                  color = p3DialogAccent,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 10.5.sp
+                )
+              )
+            }
+          }
+
+          IconButton(
+            onClick = onDismiss,
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("calendar_close_btn")
+          ) {
+            Icon(
+              imageVector = Icons.Default.Close,
+              contentDescription = "Close calendar",
+              tint = cardText
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        HorizontalDivider(color = p3DialogAccent.copy(alpha = 0.35f))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Month switcher
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          IconButton(
+            onClick = { displayedMonthOffset -= 1 },
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("calendar_prev_month")
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+              contentDescription = "Previous month",
+              tint = cardText
+            )
+          }
+
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Text(
+              text = monthTitle,
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontSize = 18.sp,
+                letterSpacing = 0.8.sp,
+                color = cardText
+              )
+            )
+            if (displayedMonthOffset != 0) {
+              Row(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(p3DialogAccent.copy(alpha = 0.18f))
+                  .clickable(role = Role.Button) {
+                    displayedMonthOffset = 0
+                    selectedInspectDate = currentDate
+                  }
+                  .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Today,
+                  contentDescription = "Jump to today",
+                  tint = p3DialogAccent,
+                  modifier = Modifier.size(13.dp)
+                )
+                Text(
+                  text = "TODAY",
+                  style = TextStyle(
+                    fontFamily = PlusJakartaFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 9.5.sp,
+                    color = p3DialogAccent
+                  )
+                )
+              }
+            }
+          }
+
+          IconButton(
+            onClick = { displayedMonthOffset += 1 },
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("calendar_next_month")
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+              contentDescription = "Next month",
+              tint = cardText
+            )
+          }
+        }
+
+        // Weekday headers
+        val weekdayLabels = listOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          weekdayLabels.forEachIndexed { idx, label ->
+            val labelColor = when (idx) {
+              0 -> Color(0xFFFF5A5F)
+              6 -> Color(0xFF4AD9FF)
+              else -> cardMuted
+            }
+            Text(
+              text = label,
+              style = TextStyle(
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 10.sp,
+                color = labelColor
+              ),
+              textAlign = TextAlign.Center,
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+
+        // Calendar grid (up to 6 rows of 7 cells)
+        val totalSlots = firstDayOffset + daysInMonth
+        val rowCount = (totalSlots + 6) / 7
+        val selectedKey = LunarClockHelper.dateKeyFor(selectedInspectDate)
+
+        for (rowIdx in 0 until rowCount) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            for (colIdx in 0 until 7) {
+              val cellIndex = rowIdx * 7 + colIdx
+              val dayNum = cellIndex - firstDayOffset + 1
+              if (dayNum < 1 || dayNum > daysInMonth) {
+                Spacer(modifier = Modifier.weight(1f).height(42.dp))
+              } else {
+                val cellCal = (displayedMonthCal.clone() as Calendar).apply {
+                  set(Calendar.DAY_OF_MONTH, dayNum)
+                  set(Calendar.HOUR_OF_DAY, 12)
+                }
+                val cellDate = cellCal.time
+                val cellKey = LunarClockHelper.dateKeyFor(cellDate)
+                val isToday = cellKey == todayKey
+                val isSelected = cellKey == selectedKey
+                val isFullMoon = LunarClockHelper.getMoonPhase(cellDate).daysUntilFullMoon == 0
+
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .padding(2.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(
+                      when {
+                        isToday -> p3DialogAccent.copy(alpha = 0.24f)
+                        isSelected -> p3DialogAccent.copy(alpha = 0.12f)
+                        else -> Color.Transparent
+                      }
+                    )
+                    .border(
+                      width = if (isToday) 1.6.dp else if (isSelected) 1.dp else 0.dp,
+                      color = if (isToday) p3DialogAccent else if (isSelected) p3DialogAccent.copy(alpha = 0.5f) else Color.Transparent,
+                      shape = RoundedCornerShape(4.dp)
+                    )
+                    .clickable(role = Role.Button) {
+                      selectedInspectDate = cellDate
+                    },
+                  contentAlignment = Alignment.Center
+                ) {
+                  if (isToday) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                      drawCircle(
+                        color = p3DialogAccent.copy(alpha = 0.35f),
+                        radius = size.minDimension * 0.44f,
+                        style = Stroke(width = 1.2.dp.toPx())
+                      )
+                    }
+                  }
+                  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                      text = "$dayNum",
+                      style = TextStyle(
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = if (isToday || isSelected) FontWeight.Black else FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        color = when {
+                          isToday -> if (palette.mode == PersonaThemeMode.P4) palette.textMain else Color.White
+                          colIdx == 0 -> Color(0xFFFF7A7E)
+                          colIdx == 6 -> Color(0xFF6FE4FF)
+                          else -> cardText
+                        }
+                      )
+                    )
+                    if (isFullMoon) {
+                      Box(
+                        modifier = Modifier
+                          .size(6.dp)
+                          .clip(CircleShape)
+                          .background(Color(0xFFFFEA38))
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = p3DialogAccent.copy(alpha = 0.28f))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Daily Schedule (all 7 periods)
+        Text(
+          text = "DAILY TIME PERIODS · NOW $clockStr (${currentPeriod.title.uppercase()})",
+          style = TextStyle(
+            fontFamily = AntonFontFamily,
+            fontSize = 13.sp,
+            letterSpacing = 0.6.sp,
+            color = p3DialogAccent
+          )
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        val scheduleRows = listOf(
+          Triple(DayPeriod.DARK_HOUR, "12:00 AM – 12:59 AM", "Midnight Strike"),
+          Triple(DayPeriod.EARLY_MORNING, "1:00 AM – 8:59 AM", "Before Class"),
+          Triple(DayPeriod.MORNING, "9:00 AM – 11:59 AM", "Morning Block"),
+          Triple(DayPeriod.LUNCH_TIME, "12:00 PM – $lunchEndLabel", "Midday Break"),
+          Triple(DayPeriod.AFTER_SCHOOL, "$afterSchoolLabel – 4:59 PM", "Custom Start"),
+          Triple(DayPeriod.EVENING, "5:00 PM – 8:59 PM", "Dorm / Social"),
+          Triple(DayPeriod.LATE_NIGHT, "9:00 PM – 11:59 PM", "Night Studies")
+        )
+
+        scheduleRows.forEach { (periodItem, rangeText, tagNote) ->
+          val active = periodItem == currentPeriod
+          val rowTint = when {
+            active && periodItem == DayPeriod.DARK_HOUR -> Color(0xFF56FF7A)
+            active -> p3DialogAccent
+            else -> cardMuted
+          }
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(3.dp))
+              .background(if (active) rowTint.copy(alpha = 0.16f) else Color.Transparent)
+              .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              if (periodItem == DayPeriod.DARK_HOUR) {
+                Icon(
+                  imageVector = Icons.Default.NightsStay,
+                  contentDescription = null,
+                  tint = if (active) Color(0xFF56FF7A) else cardMuted,
+                  modifier = Modifier.size(13.dp)
+                )
+              }
+              Text(
+                text = periodItem.title,
+                style = TextStyle(
+                  fontFamily = PlusJakartaFontFamily,
+                  fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                  fontSize = 12.sp,
+                  color = cardText
+                )
+              )
+            }
+            Text(
+              text = if (active) "$rangeText · ACTIVE" else "$rangeText ($tagNote)",
+              style = TextStyle(
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Normal,
+                fontSize = 10.5.sp,
+                color = rowTint
+              )
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Quick Preview Triggers
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          PersonaCtaButton(
+            text = "DARK HOUR (00:00)",
+            onClick = onPreviewDarkHour,
+            backgroundColor = Color(0xFF0A4D18),
+            contentColor = Color(0xFF56FF7A),
+            testTag = "calendar_preview_dark_hour",
+            modifier = Modifier.weight(1f)
+          )
+          PersonaCtaButton(
+            text = "DAY TRANSITION",
+            onClick = { onPreviewDayTransition(selectedInspectDate) },
+            backgroundColor = Color(0xFF0047A8),
+            contentColor = Color.White,
+            testTag = "calendar_preview_day_transition",
+            modifier = Modifier.weight(1f)
+          )
+        }
+      }
+    }
+  }
+}

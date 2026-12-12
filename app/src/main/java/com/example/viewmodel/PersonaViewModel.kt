@@ -9,6 +9,7 @@ import com.example.data.AppPreferences
 import com.example.data.PersonaRepository
 import com.example.model.BondSortOption
 import com.example.model.DayPeriod
+import com.example.model.LunarClockHelper
 import com.example.model.MainTab
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
@@ -21,7 +22,9 @@ import com.example.model.UiState
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +34,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
+import java.util.Date
 
 enum class ContractCeremonyMode {
   NEW_BOND,
@@ -128,7 +133,40 @@ class PersonaViewModel(
   private val _allowDuplicateArcana = MutableStateFlow(appPreferences.allowDuplicateArcana)
   val allowDuplicateArcana: StateFlow<Boolean> = _allowDuplicateArcana.asStateFlow()
 
+  private val _afterSchoolStartMinutes = MutableStateFlow(appPreferences.afterSchoolStartMinutes)
+  val afterSchoolStartMinutes: StateFlow<Int> = _afterSchoolStartMinutes.asStateFlow()
+
+  private val _currentClockDate = MutableStateFlow(Date())
+  val currentClockDate: StateFlow<Date> = _currentClockDate.asStateFlow()
+
+  private val _darkHourStrikeActive = MutableStateFlow(false)
+  val darkHourStrikeActive: StateFlow<Boolean> = _darkHourStrikeActive.asStateFlow()
+
+  private val _dayTransitionTarget = MutableStateFlow<Date?>(null)
+  val dayTransitionTarget: StateFlow<Date?> = _dayTransitionTarget.asStateFlow()
+
+  private val _calendarModalVisible = MutableStateFlow(false)
+  val calendarModalVisible: StateFlow<Boolean> = _calendarModalVisible.asStateFlow()
+
   private var simulatedPeriodIndex = 2
+  private var lastObservedMinuteKey: String? = null
+  private var isForeground: Boolean = true
+  private var darkHourAutoDismissJob: Job? = null
+  private var dayTransitionAutoDismissJob: Job? = null
+
+  init {
+    viewModelScope.launch {
+      while (isActive) {
+        val now = Date()
+        _currentClockDate.value = now
+        if (isForeground) {
+          evaluateMidnightStrike(now)
+        }
+        val millisIntoSec = System.currentTimeMillis() % 1000L
+        delay((1000L - millisIntoSec).coerceIn(200L, 1000L))
+      }
+    }
+  }
 
   val themeMode: StateFlow<PersonaThemeMode> = repository.observeUserSettings(currentUserId)
     .map { settings -> PersonaThemeMode.fromKey(settings?.theme) }
@@ -807,8 +845,116 @@ class PersonaViewModel(
     showToast(if (enabled) "DUPLICATE ARCANA ON (RESTRICTION OFF)" else "TRUE PERSONA EXPERIENCE (RESTRICTIVE)")
   }
 
+  fun setAfterSchoolStartMinutes(totalMinutes: Int) {
+    val clamped = totalMinutes.coerceIn(
+      AppPreferences.MIN_AFTER_SCHOOL_START_MIN,
+      AppPreferences.MAX_AFTER_SCHOOL_START_MIN
+    )
+    soundEngine.playUiSwitch()
+    appPreferences.afterSchoolStartMinutes = clamped
+    _afterSchoolStartMinutes.value = clamped
+    showToast("AFTER SCHOOL SET TO ${LunarClockHelper.formatMinutesAsClock(clamped)}")
+  }
+
+  fun openCalendarModal() {
+    soundEngine.playMenuOpen()
+    _calendarModalVisible.value = true
+  }
+
+  fun closeCalendarModal() {
+    soundEngine.playMenuClose()
+    _calendarModalVisible.value = false
+  }
+
+  fun triggerDarkHourStrike(isPreview: Boolean = false) {
+    if (_darkHourStrikeActive.value) return
+    _dayTransitionTarget.value = null
+    _calendarModalVisible.value = false
+    _darkHourStrikeActive.value = true
+    soundEngine.playSlashTransition()
+    darkHourAutoDismissJob?.cancel()
+    darkHourAutoDismissJob = viewModelScope.launch {
+      delay(950L)
+      soundEngine.playSfx(com.example.audio.SfxId.CARD, 0.95f)
+      delay(2450L)
+      _darkHourStrikeActive.value = false
+    }
+    if (isPreview) {
+      showToast("MIDNIGHT DARK HOUR SEQUENCE")
+    }
+  }
+
+  fun dismissDarkHourStrike() {
+    if (!_darkHourStrikeActive.value) return
+    darkHourAutoDismissJob?.cancel()
+    _darkHourStrikeActive.value = false
+    soundEngine.playUiPress()
+  }
+
+  fun triggerDayTransition(date: Date = Date()) {
+    if (_darkHourStrikeActive.value) return
+    _calendarModalVisible.value = false
+    _dayTransitionTarget.value = date
+    soundEngine.playMenuOpen()
+    dayTransitionAutoDismissJob?.cancel()
+    dayTransitionAutoDismissJob = viewModelScope.launch {
+      delay(3300L)
+      if (_dayTransitionTarget.value == date) {
+        _dayTransitionTarget.value = null
+      }
+    }
+  }
+
+  fun dismissDayTransition() {
+    if (_dayTransitionTarget.value == null) return
+    dayTransitionAutoDismissJob?.cancel()
+    _dayTransitionTarget.value = null
+    soundEngine.playUiPress()
+  }
+
+  private fun evaluateMidnightStrike(now: Date) {
+    val cal = Calendar.getInstance().apply { time = now }
+    val hour24 = cal.get(Calendar.HOUR_OF_DAY)
+    val minute = cal.get(Calendar.MINUTE)
+    val second = cal.get(Calendar.SECOND)
+    val todayKey = LunarClockHelper.dateKeyFor(now)
+    val minuteKey = "$todayKey-${hour24.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+
+    val prevMinuteKey = lastObservedMinuteKey
+    lastObservedMinuteKey = minuteKey
+
+    val justCrossedMidnight = prevMinuteKey != null &&
+      prevMinuteKey.endsWith("-23:59") &&
+      hour24 == 0 && minute == 0
+
+    val exactMidnightWindow = hour24 == 0 && minute == 0 && second <= 5
+
+    if ((justCrossedMidnight || exactMidnightWindow) && appPreferences.lastMidnightOverlayDateKey != todayKey) {
+      appPreferences.lastMidnightOverlayDateKey = todayKey
+      triggerDarkHourStrike(isPreview = false)
+    }
+  }
+
+  private fun evaluateAfterOneAmDayTransition(now: Date) {
+    val cal = Calendar.getInstance().apply { time = now }
+    val hour24 = cal.get(Calendar.HOUR_OF_DAY)
+    val todayKey = LunarClockHelper.dateKeyFor(now)
+    // Only play after the user opens the app after 1:00 AM that day (outside Dark Hour)
+    if (hour24 >= 1 && appPreferences.lastDayTransitionDateKey != todayKey && !_darkHourStrikeActive.value) {
+      appPreferences.lastDayTransitionDateKey = todayKey
+      triggerDayTransition(now)
+    }
+  }
+
   fun setAppForeground(foreground: Boolean) {
+    isForeground = foreground
     soundEngine.setAppForeground(foreground)
+    if (foreground) {
+      val now = Date()
+      _currentClockDate.value = now
+      evaluateMidnightStrike(now)
+      evaluateAfterOneAmDayTransition(now)
+    }
   }
 
   fun playUiPress() = soundEngine.playUiPress()
