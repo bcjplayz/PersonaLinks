@@ -1,9 +1,12 @@
 package com.example
 
+import com.example.data.CalendarCountdownHelper
+import com.example.data.CustomCalendarDeadline
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.Calendar
 
 /**
  * Unit tests for local JVM verification.
@@ -38,5 +41,24 @@ class ExampleUnitTest {
     assertEquals(DayPeriod.AFTER_SCHOOL, LunarClockHelper.periodFor(15, 15, customAfterSchool))
     assertEquals(DayPeriod.EVENING, LunarClockHelper.periodFor(17, 0, customAfterSchool))
     assertEquals("3:15 PM", LunarClockHelper.formatMinutesAsClock(customAfterSchool))
+  }
+
+  @Test
+  fun calendarCountdowns_calculateDaysUntilChristmas_andMilestones() {
+    val dec12 = CalendarCountdownHelper.dateFor(2026, Calendar.DECEMBER, 12)
+    assertEquals(13, CalendarCountdownHelper.daysBetweenLocalDates(dec12, 2026, Calendar.DECEMBER, 25))
+    assertEquals(0, CalendarCountdownHelper.daysBetweenLocalDates(dec12, 2026, Calendar.DECEMBER, 12))
+    assertEquals(20, CalendarCountdownHelper.daysBetweenLocalDates(dec12, 2027, Calendar.JANUARY, 1))
+
+    val milestones = CalendarCountdownHelper.upcomingAnnualMilestones(dec12)
+    val christmas = milestones.first { it.title == "Christmas" }
+    assertEquals(13, christmas.daysUntil)
+    assertEquals("Christmas", milestones.first().title)
+
+    // After Christmas (Dec 27), next Christmas is 363 days away (next year)
+    val dec27 = CalendarCountdownHelper.dateFor(2026, Calendar.DECEMBER, 27)
+    val afterXmasMilestones = CalendarCountdownHelper.upcomingAnnualMilestones(dec27)
+    val nextChristmas = afterXmasMilestones.first { it.title == "Christmas" }
+    assertEquals(363, nextChristmas.daysUntil)
   }
 }

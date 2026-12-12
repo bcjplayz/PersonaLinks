@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.PersonaSoundEngine
 import com.example.data.AppPreferences
+import com.example.data.CalendarCountdownHelper
+import com.example.data.CalendarEventsRepository
+import com.example.data.CalendarReminderSnapshot
 import com.example.data.PersonaRepository
 import com.example.model.BondSortOption
 import com.example.model.DayPeriod
@@ -22,6 +25,7 @@ import com.example.model.UiState
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -34,6 +38,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Date
 
@@ -78,6 +83,7 @@ class PersonaViewModel(
   private val repository: PersonaRepository,
   private val soundEngine: PersonaSoundEngine,
   private val appPreferences: AppPreferences,
+  private val calendarEventsRepository: CalendarEventsRepository,
   private val currentUserId: String
 ) : ViewModel() {
 
@@ -148,17 +154,33 @@ class PersonaViewModel(
   private val _calendarModalVisible = MutableStateFlow(false)
   val calendarModalVisible: StateFlow<Boolean> = _calendarModalVisible.asStateFlow()
 
+  private val _calendarSnapshot = MutableStateFlow(
+    CalendarReminderSnapshot(
+      hasCalendarPermission = calendarEventsRepository.hasCalendarPermission(),
+      primaryReminder = CalendarCountdownHelper.upcomingAnnualMilestones(Date()).firstOrNull(),
+      allReminders = CalendarCountdownHelper.upcomingAnnualMilestones(Date())
+    )
+  )
+  val calendarSnapshot: StateFlow<CalendarReminderSnapshot> = _calendarSnapshot.asStateFlow()
+
   private var simulatedPeriodIndex = 2
   private var lastObservedMinuteKey: String? = null
+  private var lastCalendarDateKey: String? = null
   private var isForeground: Boolean = true
   private var darkHourAutoDismissJob: Job? = null
   private var dayTransitionAutoDismissJob: Job? = null
 
   init {
+    refreshCalendarReminders()
     viewModelScope.launch {
       while (isActive) {
         val now = Date()
         _currentClockDate.value = now
+        val dateKey = LunarClockHelper.dateKeyFor(now)
+        if (lastCalendarDateKey != null && lastCalendarDateKey != dateKey) {
+          refreshCalendarReminders(now)
+        }
+        lastCalendarDateKey = dateKey
         if (isForeground) {
           evaluateMidnightStrike(now)
         }
@@ -946,6 +968,45 @@ class PersonaViewModel(
     }
   }
 
+  fun refreshCalendarReminders(now: Date = Date()) {
+    viewModelScope.launch {
+      val custom = CalendarCountdownHelper.parseCustomDeadlines(appPreferences.customDeadlinesJson)
+      val snap = withContext(Dispatchers.IO) {
+        calendarEventsRepository.loadSnapshot(custom, now)
+      }
+      _calendarSnapshot.value = snap
+    }
+  }
+
+  fun addCustomDeadline(
+    title: String,
+    year: Int,
+    monthZeroBased: Int,
+    day: Int,
+    note: String = ""
+  ) {
+    val cleanTitle = title.trim()
+    if (cleanTitle.isEmpty()) return
+    val current = CalendarCountdownHelper.parseCustomDeadlines(appPreferences.customDeadlinesJson).toMutableList()
+    current.add(calendarEventsRepository.createCustomDeadline(cleanTitle, year, monthZeroBased, day, note))
+    appPreferences.customDeadlinesJson = CalendarCountdownHelper.serializeCustomDeadlines(current)
+    soundEngine.playUiPress()
+    refreshCalendarReminders()
+    showToast("TARGET DEADLINE ADDED")
+  }
+
+  fun removeCustomDeadline(reminderId: String) {
+    val rawId = reminderId.removePrefix("custom_")
+    val current = CalendarCountdownHelper.parseCustomDeadlines(appPreferences.customDeadlinesJson)
+    val filtered = current.filterNot { it.id == rawId }
+    if (filtered.size != current.size) {
+      appPreferences.customDeadlinesJson = CalendarCountdownHelper.serializeCustomDeadlines(filtered)
+      soundEngine.playUiSwitch()
+      refreshCalendarReminders()
+      showToast("TARGET REMOVED")
+    }
+  }
+
   fun setAppForeground(foreground: Boolean) {
     isForeground = foreground
     soundEngine.setAppForeground(foreground)
@@ -954,6 +1015,7 @@ class PersonaViewModel(
       _currentClockDate.value = now
       evaluateMidnightStrike(now)
       evaluateAfterOneAmDayTransition(now)
+      refreshCalendarReminders(now)
     }
   }
 

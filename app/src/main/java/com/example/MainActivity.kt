@@ -1,5 +1,6 @@
 package com.example
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -60,6 +62,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.audio.PersonaSoundEngine
 import com.example.data.AppPreferences
+import com.example.data.CalendarEventsRepository
 import com.example.data.PersonaRepository
 import com.example.data.attemptAutoSignIn
 import com.example.data.authStateFlow
@@ -154,11 +157,13 @@ fun AppContent() {
             val db = FirebaseFirestore.getInstance(databaseId)
             val repo = PersonaRepository(db)
             val soundEngine = PersonaSoundEngine(app)
-            val appPrefs = AppPreferences(app)
+            val appPreferences = AppPreferences(app)
+            val calendarEventsRepo = CalendarEventsRepository(app)
             PersonaViewModel(
               repository = repo,
               soundEngine = soundEngine,
-              appPreferences = appPrefs,
+              appPreferences = appPreferences,
+              calendarEventsRepository = calendarEventsRepo,
               currentUserId = uid
             )
           }
@@ -211,6 +216,18 @@ fun SLinkMainApp(
   val darkHourStrikeActive by viewModel.darkHourStrikeActive.collectAsStateWithLifecycle()
   val dayTransitionTarget by viewModel.dayTransitionTarget.collectAsStateWithLifecycle()
   val calendarModalVisible by viewModel.calendarModalVisible.collectAsStateWithLifecycle()
+  val calendarSnapshot by viewModel.calendarSnapshot.collectAsStateWithLifecycle()
+
+  val calendarPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission()
+  ) { granted ->
+    viewModel.refreshCalendarReminders()
+    if (granted) {
+      viewModel.showToast("DEVICE CALENDAR SYNCED")
+    } else {
+      viewModel.showToast("CALENDAR PERMISSION DENIED")
+    }
+  }
 
   val isDarkHour = remember(themeMode, currentClockDate, afterSchoolStartMinutes) {
     themeMode == PersonaThemeMode.P3 &&
@@ -324,6 +341,7 @@ fun SLinkMainApp(
           PersonaHeaderBar(
             currentDate = currentClockDate,
             afterSchoolStartMinutes = afterSchoolStartMinutes,
+            upcomingReminder = calendarSnapshot.primaryReminder,
             onDateTimeClick = { viewModel.openCalendarModal() }
           )
 
@@ -334,6 +352,11 @@ fun SLinkMainApp(
               statsMap = statsMap,
               recentLinks = recentLinks,
               linksState = linksState,
+              calendarSnapshot = calendarSnapshot,
+              onRequestCalendarPermission = {
+                calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+              },
+              onOpenCalendarClick = { viewModel.openCalendarModal() },
               onQuickAddClick = {
                 viewModel.playMenuOpen()
                 editingBond = null
@@ -526,6 +549,20 @@ fun SLinkMainApp(
         PersonaCalendarDialog(
           currentDate = currentClockDate,
           afterSchoolStartMinutes = afterSchoolStartMinutes,
+          calendarSnapshot = calendarSnapshot,
+          onRequestCalendarPermission = {
+            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+          },
+          onRefreshCalendar = {
+            viewModel.refreshCalendarReminders()
+            viewModel.showToast("CALENDAR REFRESHED")
+          },
+          onAddCustomDeadline = { title, year, month, day, note ->
+            viewModel.addCustomDeadline(title, year, month, day, note)
+          },
+          onRemoveCustomDeadline = { id ->
+            viewModel.removeCustomDeadline(id)
+          },
           onDismiss = { viewModel.closeCalendarModal() },
           onPreviewDarkHour = { viewModel.triggerDarkHourStrike(isPreview = true) },
           onPreviewDayTransition = { targetDate -> viewModel.triggerDayTransition(targetDate) }
@@ -708,7 +745,7 @@ private fun PersonaBottomNavBar(
             .minimumInteractiveComponentSize()
             .testTag("nav_tab_${tab.name.lowercase()}")
         ) {
-          if (isSelected && palette.mode == PersonaThemeMode.P3) {
+          if (isSelected && (palette.mode == PersonaThemeMode.P3 || palette.mode == PersonaThemeMode.P5)) {
             Box(
               modifier = Modifier
                 .fillMaxWidth()
@@ -718,7 +755,13 @@ private fun PersonaBottomNavBar(
             )
           }
           Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+              .fillMaxSize()
+              .graphicsLayer {
+                if (isSelected && palette.mode == PersonaThemeMode.P5) {
+                  rotationZ = -3f
+                }
+              },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
           ) {

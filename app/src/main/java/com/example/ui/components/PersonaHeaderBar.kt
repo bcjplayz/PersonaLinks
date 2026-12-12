@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +18,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -45,8 +49,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.UpcomingCalendarReminder
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.MoonPhaseInfo
@@ -55,8 +61,12 @@ import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P4RainbowColors
+import com.example.ui.theme.P5Accent
 import com.example.ui.theme.PlusJakartaFontFamily
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -65,6 +75,7 @@ import kotlin.math.sin
 fun PersonaHeaderBar(
   currentDate: Date,
   afterSchoolStartMinutes: Int,
+  upcomingReminder: UpcomingCalendarReminder? = null,
   onDateTimeClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -89,6 +100,19 @@ fun PersonaHeaderBar(
       moon = moon,
       isDarkHour = isDarkHour || period == DayPeriod.DARK_HOUR,
       isWeekend = isWeekend,
+      onDateTimeClick = onDateTimeClick,
+      modifier = modifier
+    )
+    return
+  }
+
+  if (palette.mode == PersonaThemeMode.P5) {
+    P5RoyalHeaderBar(
+      currentDate = currentDate,
+      clockStr = clockStr,
+      period = period,
+      moon = moon,
+      upcomingReminder = upcomingReminder,
       onDateTimeClick = onDateTimeClick,
       modifier = modifier
     )
@@ -190,6 +214,295 @@ fun PersonaHeaderBar(
       }
     }
     HorizontalDivider(thickness = 2.dp, color = palette.borderColor)
+  }
+}
+
+@Composable
+private fun P5RoyalHeaderBar(
+  currentDate: Date,
+  clockStr: String,
+  period: DayPeriod,
+  moon: MoonPhaseInfo,
+  upcomingReminder: UpcomingCalendarReminder?,
+  onDateTimeClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val cal = remember(currentDate) { Calendar.getInstance().apply { time = currentDate } }
+  val monthNum = (cal.get(Calendar.MONTH) + 1).toString()
+  val dayNum = cal.get(Calendar.DAY_OF_MONTH).toString()
+  val weekdayFull = remember(currentDate) {
+    SimpleDateFormat("EEEE", Locale.US).format(currentDate).uppercase()
+  }
+
+  val paperCardShape = remember {
+    GenericShape { size, _ ->
+      moveTo(size.width * 0.03f, size.height * 0.06f)
+      lineTo(size.width * 0.96f, 0f)
+      lineTo(size.width, size.height * 0.88f)
+      lineTo(0f, size.height)
+      close()
+    }
+  }
+  val deadlineBoxShape = remember {
+    GenericShape { size, _ ->
+      moveTo(size.width * 0.08f, 0f)
+      lineTo(size.width, size.height * 0.07f)
+      lineTo(size.width * 0.90f, size.height)
+      lineTo(0f, size.height * 0.92f)
+      close()
+    }
+  }
+  val missionRibbonShape = remember {
+    GenericShape { size, _ ->
+      moveTo(0f, size.height * 0.14f)
+      lineTo(size.width, 0f)
+      lineTo(size.width * 0.97f, size.height)
+      lineTo(size.width * 0.02f, size.height * 0.90f)
+      close()
+    }
+  }
+
+  Column(modifier = modifier.fillMaxWidth()) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .background(Color(0xFF0A0A0D))
+        .statusBarsPadding()
+    ) {
+      // Crimson & stark black diagonal halftone comic background strip
+      Canvas(modifier = Modifier.matchParentSize()) {
+        val w = size.width
+        val h = size.height
+        val redWedge = Path().apply {
+          moveTo(w * 0.42f, 0f)
+          lineTo(w, 0f)
+          lineTo(w, h)
+          lineTo(w * 0.28f, h)
+          close()
+        }
+        drawPath(redWedge, color = Color(0xFFB3000E))
+
+        val darkStrip = Path().apply {
+          moveTo(w * 0.44f, 0f)
+          lineTo(w * 0.49f, 0f)
+          lineTo(w * 0.35f, h)
+          lineTo(w * 0.30f, h)
+          close()
+        }
+        drawPath(darkStrip, color = Color.White.copy(alpha = 0.88f))
+      }
+
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .clickable(
+            role = Role.Button,
+            onClickLabel = "Open Calendar and Upcoming Deadlines",
+            onClick = onDateTimeClick
+          )
+          .minimumInteractiveComponentSize()
+          .padding(horizontal = 10.dp, vertical = 7.dp)
+          .testTag("header_datetime_trigger"),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        // Left: Image 2 P5 Day Tracker Widget (Month / Day + slanted WEEKDAY + Period)
+        Box(
+          modifier = Modifier
+            .graphicsLayer { rotationZ = -2.2f }
+            .padding(end = 6.dp)
+            .testTag("p5_day_tracker_hud")
+        ) {
+          Column(horizontalAlignment = Alignment.Start) {
+            Box(
+              modifier = Modifier
+                .shadow(4.dp, paperCardShape)
+                .clip(paperCardShape)
+                .background(Color.White)
+                .border(2.dp, Color.Black, paperCardShape)
+                .padding(horizontal = 9.dp, vertical = 3.dp)
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+              ) {
+                Text(
+                  text = monthNum,
+                  style = TextStyle(
+                    fontFamily = AntonFontFamily,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 22.sp,
+                    lineHeight = 22.sp,
+                    color = Color.Black
+                  )
+                )
+                Text(
+                  text = "/",
+                  style = TextStyle(
+                    fontFamily = AntonFontFamily,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 23.sp,
+                    lineHeight = 23.sp,
+                    color = P5Accent
+                  )
+                )
+                Text(
+                  text = dayNum,
+                  style = TextStyle(
+                    fontFamily = AntonFontFamily,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 25.sp,
+                    lineHeight = 25.sp,
+                    color = Color.Black
+                  )
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(text = moon.emoji, fontSize = 13.sp)
+              }
+            }
+
+            // Jagged slanted BLACK weekday banner overlapping bottom edge
+            Box(
+              modifier = Modifier
+                .offset(x = 8.dp, y = (-4).dp)
+                .graphicsLayer { rotationZ = -2.8f }
+                .background(Color.Black)
+                .border(1.5.dp, Color.White)
+                .padding(horizontal = 8.dp, vertical = 1.dp)
+            ) {
+              Text(
+                text = weekdayFull,
+                style = TextStyle(
+                  fontFamily = AntonFontFamily,
+                  fontStyle = FontStyle.Italic,
+                  fontSize = 11.5.sp,
+                  letterSpacing = 0.8.sp,
+                  color = Color.White
+                ),
+                maxLines = 1
+              )
+            }
+
+            // Period & live clock beneath weekday cutout
+            Text(
+              text = "${period.title} · $clockStr",
+              style = TextStyle(
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 11.sp,
+                color = Color.White,
+                shadow = Shadow(
+                  color = Color.Black,
+                  offset = Offset(2f, 2f),
+                  blurRadius = 2f
+                )
+              ),
+              maxLines = 1,
+              modifier = Modifier.padding(start = 4.dp)
+            )
+          }
+        }
+
+        // Right: Image 2 "Days until <Event>: <Count>" + Slanted Red Mission Strip
+        val reminderTitle = upcomingReminder?.title ?: "Christmas"
+        val daysCountText = when (val d = upcomingReminder?.daysUntil) {
+          null -> "—"
+          0 -> "0"
+          else -> "$d"
+        }
+        val missionSubtext = when {
+          upcomingReminder == null -> "TAP TO SYNC CALENDAR"
+          upcomingReminder.daysUntil == 0 -> "TODAY · ${upcomingReminder.dateLabel.uppercase()}"
+          upcomingReminder.daysUntil == 1 -> "TOMORROW · ${upcomingReminder.dateLabel.uppercase()}"
+          else -> upcomingReminder.subtitle.uppercase()
+        }
+
+        Column(
+          horizontalAlignment = Alignment.End,
+          modifier = Modifier
+            .weight(1f)
+            .padding(start = 6.dp)
+            .testTag("p5_days_until_hud")
+        ) {
+          Text(
+            text = "Days until",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontStyle = FontStyle.Italic,
+              fontSize = 11.sp,
+              letterSpacing = 0.5.sp,
+              color = Color(0xFFFFD8DB),
+              shadow = Shadow(color = Color.Black, offset = Offset(2f, 2f), blurRadius = 2f)
+            )
+          )
+
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Text(
+              text = "$reminderTitle:",
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontStyle = FontStyle.Italic,
+                fontSize = 17.sp,
+                lineHeight = 18.sp,
+                color = Color.White,
+                shadow = Shadow(color = Color.Black, offset = Offset(3f, 3f), blurRadius = 2f)
+              ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false)
+            )
+
+            Box(
+              modifier = Modifier
+                .graphicsLayer { rotationZ = -4f }
+                .clip(deadlineBoxShape)
+                .background(Color(0xFFFF1A24))
+                .border(1.8.dp, Color.Black, deadlineBoxShape)
+                .padding(horizontal = 8.dp, vertical = 1.dp),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = daysCountText,
+                style = TextStyle(
+                  fontFamily = AntonFontFamily,
+                  fontStyle = FontStyle.Italic,
+                  fontSize = 20.sp,
+                  lineHeight = 20.sp,
+                  color = Color.Black
+                )
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(2.dp))
+
+          Box(
+            modifier = Modifier
+              .clip(missionRibbonShape)
+              .background(Color.Black)
+              .border(1.2.dp, Color(0xFFFF1A24), missionRibbonShape)
+              .padding(horizontal = 9.dp, vertical = 2.dp)
+          ) {
+            Text(
+              text = missionSubtext,
+              style = TextStyle(
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.4.sp,
+                color = Color.White
+              ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
+      }
+    }
+    HorizontalDivider(thickness = 2.dp, color = Color.White)
   }
 }
 

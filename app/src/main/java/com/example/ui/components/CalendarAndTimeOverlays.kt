@@ -31,13 +31,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -73,6 +79,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.CalendarEventSource
+import com.example.data.CalendarReminderSnapshot
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.PersonaThemeMode
@@ -705,6 +713,11 @@ fun DayTransitionOverlay(
 fun PersonaCalendarDialog(
   currentDate: Date,
   afterSchoolStartMinutes: Int,
+  calendarSnapshot: CalendarReminderSnapshot,
+  onRequestCalendarPermission: () -> Unit,
+  onRefreshCalendar: () -> Unit,
+  onAddCustomDeadline: (title: String, year: Int, monthZeroBased: Int, day: Int, note: String) -> Unit,
+  onRemoveCustomDeadline: (reminderId: String) -> Unit,
   onDismiss: () -> Unit,
   onPreviewDarkHour: () -> Unit,
   onPreviewDayTransition: (Date) -> Unit
@@ -718,6 +731,7 @@ fun PersonaCalendarDialog(
   val todayKey = remember(currentDate) { LunarClockHelper.dateKeyFor(currentDate) }
   var displayedMonthOffset by remember { mutableIntStateOf(0) }
   var selectedInspectDate by remember(currentDate) { mutableStateOf(currentDate) }
+  var newTargetTitle by remember { mutableStateOf("") }
 
   val displayedMonthCal = remember(currentDate, displayedMonthOffset) {
     (todayCal.clone() as Calendar).apply {
@@ -752,9 +766,17 @@ fun PersonaCalendarDialog(
   } else {
     palette.accentMain
   }
-  val cardBg = if (palette.mode == PersonaThemeMode.P4) Color(0xFFFFFCE0) else Color(0xFF04132C)
+  val cardBg = when (palette.mode) {
+    PersonaThemeMode.P4 -> Color(0xFFFFFCE0)
+    PersonaThemeMode.P5 -> Color(0xFF0A0A0E)
+    PersonaThemeMode.P3 -> Color(0xFF04132C)
+  }
   val cardText = if (palette.mode == PersonaThemeMode.P4) palette.textMain else Color.White
-  val cardMuted = if (palette.mode == PersonaThemeMode.P4) palette.textMuted else Color(0xFF9AC2EC)
+  val cardMuted = when (palette.mode) {
+    PersonaThemeMode.P4 -> palette.textMuted
+    PersonaThemeMode.P5 -> Color(0xFFD2AEB3)
+    PersonaThemeMode.P3 -> Color(0xFF9AC2EC)
+  }
 
   Dialog(
     onDismissRequest = onDismiss,
@@ -1014,6 +1036,210 @@ fun PersonaCalendarDialog(
                       )
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = p3DialogAccent.copy(alpha = 0.28f))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Upcoming Countdowns ("Days Until") & Device Calendar Sync
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Default.Event,
+              contentDescription = null,
+              tint = p3DialogAccent,
+              modifier = Modifier.size(16.dp)
+            )
+            Text(
+              text = "UPCOMING COUNTDOWNS",
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontSize = 14.sp,
+                letterSpacing = 0.6.sp,
+                color = p3DialogAccent
+              )
+            )
+          }
+
+          Row(
+            modifier = Modifier
+              .clip(RoundedCornerShape(4.dp))
+              .background(p3DialogAccent.copy(alpha = 0.18f))
+              .border(1.dp, p3DialogAccent.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+              .clickable(role = Role.Button) {
+                if (calendarSnapshot.hasCalendarPermission) {
+                  onRefreshCalendar()
+                } else {
+                  onRequestCalendarPermission()
+                }
+              }
+              .minimumInteractiveComponentSize()
+              .padding(horizontal = 8.dp, vertical = 4.dp)
+              .testTag("calendar_sync_btn"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Default.Refresh,
+              contentDescription = null,
+              tint = p3DialogAccent,
+              modifier = Modifier.size(13.dp)
+            )
+            Text(
+              text = if (calendarSnapshot.hasCalendarPermission) "REFRESH" else "SYNC DEVICE",
+              style = TextStyle(
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 10.sp,
+                color = p3DialogAccent
+              )
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Pin custom countdown target on the selected date
+        val selCal = remember(selectedInspectDate) {
+          Calendar.getInstance().apply { time = selectedInspectDate }
+        }
+        val selectedShort = remember(selectedInspectDate) {
+          SimpleDateFormat("MMM d", Locale.US).format(selectedInspectDate)
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          OutlinedTextField(
+            value = newTargetTitle,
+            onValueChange = { newTargetTitle = it },
+            placeholder = {
+              Text(
+                text = "Pin target on $selectedShort (e.g. Finals)",
+                fontSize = 11.sp,
+                color = cardMuted
+              )
+            },
+            singleLine = true,
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedTextColor = cardText,
+              unfocusedTextColor = cardText,
+              focusedBorderColor = p3DialogAccent,
+              unfocusedBorderColor = p3DialogAccent.copy(alpha = 0.45f),
+              cursorColor = p3DialogAccent
+            ),
+            textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+            modifier = Modifier.weight(1f)
+          )
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(4.dp))
+              .background(p3DialogAccent)
+              .clickable(role = Role.Button) {
+                val trimmed = newTargetTitle.trim()
+                if (trimmed.isNotEmpty()) {
+                  onAddCustomDeadline(
+                    trimmed,
+                    selCal.get(Calendar.YEAR),
+                    selCal.get(Calendar.MONTH),
+                    selCal.get(Calendar.DAY_OF_MONTH),
+                    ""
+                  )
+                  newTargetTitle = ""
+                }
+              }
+              .minimumInteractiveComponentSize()
+              .padding(horizontal = 10.dp, vertical = 10.dp)
+              .testTag("calendar_pin_target_btn"),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Default.Add,
+              contentDescription = "Pin countdown target",
+              tint = palette.onAccent,
+              modifier = Modifier.size(18.dp)
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        calendarSnapshot.allReminders.take(5).forEach { rem ->
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(vertical = 2.dp)
+              .clip(RoundedCornerShape(4.dp))
+              .background(p3DialogAccent.copy(alpha = 0.08f))
+              .padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Days until ${rem.title}",
+                style = TextStyle(
+                  fontFamily = PlusJakartaFontFamily,
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 12.sp,
+                  color = cardText
+                ),
+                maxLines = 1
+              )
+              Text(
+                text = rem.subtitle,
+                style = TextStyle(
+                  fontFamily = PlusJakartaFontFamily,
+                  fontWeight = FontWeight.Medium,
+                  fontSize = 10.sp,
+                  color = cardMuted
+                ),
+                maxLines = 1
+              )
+            }
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(3.dp))
+                  .background(p3DialogAccent)
+                  .padding(horizontal = 7.dp, vertical = 2.dp)
+              ) {
+                Text(
+                  text = if (rem.daysUntil == 0) "TODAY" else "${rem.daysUntil}d",
+                  style = TextStyle(
+                    fontFamily = AntonFontFamily,
+                    fontSize = 12.sp,
+                    color = palette.onAccent
+                  )
+                )
+              }
+              if (rem.source == CalendarEventSource.CUSTOM_REMINDER) {
+                IconButton(
+                  onClick = { onRemoveCustomDeadline(rem.id) },
+                  modifier = Modifier.size(32.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.DeleteOutline,
+                    contentDescription = "Remove target",
+                    tint = cardMuted,
+                    modifier = Modifier.size(16.dp)
+                  )
                 }
               }
             }

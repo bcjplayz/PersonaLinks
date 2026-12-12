@@ -352,79 +352,110 @@ fun P3RListBackdrop(
           val floatX = sin(driftPhase * 2.0 * PI).toFloat() * 8.dp.toPx()
           val floatY = sin((driftPhase + 0.35f) * 2.0 * PI).toFloat() * 8.dp.toPx()
 
-          // Deep Phantom crimson right field
+          // 1. Vibrant crimson Phantom left-to-right gradient (matching Image 1 Camp Menu)
           drawRect(
             brush = Brush.linearGradient(
-              colors = listOf(Color(0xFFD60012), Color(0xFF9E000C), Color(0xFF560006)),
-              start = Offset(w * 0.45f, 0f),
+              colors = listOf(Color(0xFFE60012), Color(0xFFA8000D), Color(0xFF3E0005)),
+              start = Offset(0f, 0f),
               end = Offset(w, h)
             )
           )
 
-          // Dark halftone-feel vertical red rib stripes on right
-          val stripeW = 28.dp.toPx()
-          var sx = w * 0.48f
-          while (sx < w) {
+          // Faint vertical velvet/crimson hallway perspective bars on left
+          val barW = 24.dp.toPx()
+          var bx = 10.dp.toPx()
+          while (bx < w * 0.45f) {
             drawRect(
-              color = Color.Black.copy(alpha = 0.14f),
-              topLeft = Offset(sx, 0f),
-              size = Size(stripeW * 0.42f, h)
+              color = Color.Black.copy(alpha = 0.22f),
+              topLeft = Offset(bx, 0f),
+              size = Size(barW * 0.38f, h)
             )
-            sx += stripeW
+            bx += barW
           }
 
-          // Jagged jet-black diagonal polygon sweep across left/center (Image 3 layout)
+          // 2. Right-side concentric black & off-white star-tunnel rings (Image 1 right edge)
+          val starOrigin = Offset(w * 0.94f + floatX * 0.35f, h * 0.56f + floatY * 0.3f)
+          for (ring in 9 downTo 1) {
+            val isWhiteRing = ring % 2 == 0
+            drawP5SpikyBurst(
+              center = starOrigin,
+              outerRadius = ring * 44.dp.toPx(),
+              innerRadius = ring * 24.dp.toPx(),
+              points = 5,
+              rotationDeg = -18f + (if (ring % 2 == 0) 1f else -1f) * pulsePhase * 2.5f,
+              color = if (isWhiteRing) Color(0xFFECECF2) else Color(0xFF0A0A0D)
+            )
+          }
+
+          // 3. Diagonal stark black Phantom comic polygon slicing center
           val blackSweep = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(w * 0.56f, 0f)
-            lineTo(w * 0.44f, h * 0.26f)
-            lineTo(w * 0.92f, h * 0.36f)
-            lineTo(w * 0.80f, h * 0.62f)
-            lineTo(w * 0.42f, h * 0.86f)
-            lineTo(w, h)
-            lineTo(0f, h)
+            moveTo(w * 0.22f, 0f)
+            lineTo(w * 0.72f, 0f)
+            lineTo(w * 0.58f, h * 0.34f)
+            lineTo(w * 0.86f, h * 0.74f)
+            lineTo(w * 0.64f, h)
+            lineTo(w * 0.08f, h)
             close()
           }
-          drawPath(blackSweep, color = Color(0xFF070709))
+          drawPath(blackSweep, color = Color(0xFF07070A).copy(alpha = 0.96f))
 
-          // Off-white jagged cut-paper slash separating black & red
-          val paperRibbon = Path().apply {
-            moveTo(w * 0.54f, 0f)
-            lineTo(w * 0.58f, 0f)
-            lineTo(w * 0.42f, h * 0.32f)
-            lineTo(w * 0.37f, h * 0.30f)
+          // 4. White cut-paper jagged slash & red comic lightning hand accent (Image 1 center)
+          val whiteCutout = Path().apply {
+            moveTo(w * 0.16f, h * 0.02f)
+            lineTo(w * 0.42f, h * 0.06f)
+            lineTo(w * 0.30f, h * 0.92f)
+            lineTo(w * 0.05f, h * 0.86f)
             close()
           }
-          drawPath(paperRibbon, color = Color(0xFFEAEAEF).copy(alpha = 0.90f))
+          drawPath(whiteCutout, color = Color(0xFFF4F4F8).copy(alpha = 0.92f))
 
-          // Bottom-left spiky white/gray starburst & jagged collage shards (Image 3 bottom-left)
-          val bottomSlash = Path().apply {
-            moveTo(0f, h * 0.78f + floatY * 0.2f)
-            lineTo(w, h * 0.58f - floatY * 0.2f)
-            lineTo(w, h * 0.67f - floatY * 0.2f)
-            lineTo(0f, h * 0.90f + floatY * 0.2f)
+          val redSlashAccent = Path().apply {
+            moveTo(w * 0.52f, h * 0.16f + floatY * 0.3f)
+            lineTo(w * 0.65f, h * 0.06f + floatY * 0.3f)
+            lineTo(w * 0.38f, h * 0.52f + floatY * 0.3f)
+            lineTo(w * 0.54f, h * 0.58f + floatY * 0.3f)
+            lineTo(w * 0.24f, h * 0.76f + floatY * 0.3f)
             close()
           }
-          drawPath(bottomSlash, color = Color(0xFFE4E4EA).copy(alpha = 0.85f))
+          drawPath(redSlashAccent, color = P5Accent.copy(alpha = 0.90f))
 
-          drawP5SpikyBurst(
-            center = Offset(w * 0.14f + floatX * 0.4f, h * 0.89f),
-            outerRadius = 64.dp.toPx() * (0.94f + 0.08f * pulsePhase),
-            innerRadius = 26.dp.toPx(),
-            points = 9,
-            rotationDeg = slowSpin * 0.25f,
-            color = Color(0xFFDFDFE5).copy(alpha = 0.22f)
+          // 5. Crisp white halftone dot cluster in upper-right-center (Image 1 Joker halftone aura)
+          val dotStartX = w * 0.48f
+          val dotStartY = h * 0.04f
+          val dotStep = 12.dp.toPx()
+          for (row in 0..7) {
+            for (col in 0..6) {
+              val distNorm = (row + col) / 13f
+              val dotRadius = (4.2.dp.toPx() * (1f - distNorm * 0.72f)).coerceAtLeast(1.dp.toPx())
+              drawCircle(
+                color = Color.White.copy(alpha = (0.78f - distNorm * 0.55f).coerceAtLeast(0.12f)),
+                radius = dotRadius,
+                center = Offset(dotStartX + col * dotStep - row * 3.dp.toPx(), dotStartY + row * dotStep)
+              )
+            }
+          }
+
+          // 6. Slanted "CaMP & MaiN" + "01" kinetic watermark tags on right
+          val campMark = textMeasurer.measure(
+            text = "01",
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontStyle = FontStyle.Italic,
+              fontSize = (minOf(w, h) * 0.22f / density).sp,
+              color = Color.Black.copy(alpha = 0.22f)
+            ),
+            maxLines = 1
           )
-          drawP5SpikyBurst(
-            center = Offset(w * 0.88f - floatX * 0.3f, h * 0.16f),
-            outerRadius = 46.dp.toPx() * (1.02f - 0.06f * pulsePhase),
-            innerRadius = 18.dp.toPx(),
-            points = 7,
-            rotationDeg = -slowSpin * 0.2f,
-            color = P5Accent.copy(alpha = 0.28f)
-          )
+          rotate(degrees = 11f, pivot = Offset(w * 0.84f, h * 0.36f)) {
+            drawText(
+              campMark,
+              topLeft = Offset(
+                w * 0.84f - campMark.size.width / 2f,
+                h * 0.36f - campMark.size.height / 2f
+              )
+            )
+          }
 
-          // Bold diagonal "CoMMaND" kinetic watermark matching P5 Confidant screen
           val commandMark = textMeasurer.measure(
             text = "CoMMaND",
             style = TextStyle(
@@ -432,16 +463,16 @@ fun P3RListBackdrop(
               fontStyle = FontStyle.Italic,
               fontSize = (minOf(w, h) * 0.095f / density).sp,
               letterSpacing = 1.sp,
-              color = Color.White.copy(alpha = 0.13f)
+              color = Color.White.copy(alpha = 0.16f)
             ),
             maxLines = 1
           )
-          rotate(degrees = -16f, pivot = Offset(w * 0.66f, h * 0.74f)) {
+          rotate(degrees = -14f, pivot = Offset(w * 0.58f, h * 0.86f)) {
             drawText(
               commandMark,
               topLeft = Offset(
-                w * 0.66f - commandMark.size.width / 2f,
-                h * 0.74f - commandMark.size.height / 2f
+                w * 0.58f - commandMark.size.width / 2f,
+                h * 0.86f - commandMark.size.height / 2f
               )
             )
           }
@@ -575,14 +606,14 @@ fun PersonaSectionHeader(
         }
       }
       PersonaThemeMode.P5 -> {
-        // Slanted ransom-note black/red tag matching "Menu: CONFIDANT"
+        // Slanted ransom-note black/red tag matching "CaMP & MaiN / CoMMaND SeLecT"
         Box(
           modifier = Modifier
-            .graphicsLayer { rotationZ = -2.2f }
+            .graphicsLayer { rotationZ = -2.4f }
             .shadow(4.dp)
             .background(Color.Black)
             .border(2.dp, Color.White)
-            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp)
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -591,6 +622,7 @@ fun PersonaSectionHeader(
             Box(
               modifier = Modifier
                 .background(P5Accent)
+                .border(1.dp, Color.White)
                 .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
               Text(
@@ -598,15 +630,11 @@ fun PersonaSectionHeader(
                 style = TextStyle(fontSize = 12.sp, color = Color.White)
               )
             }
-            Text(
+            P5RansomTitle(
               text = title.uppercase(),
-              style = MaterialTheme.typography.displayMedium.copy(
-                fontFamily = AntonFontFamily,
-                fontStyle = FontStyle.Italic,
-                fontSize = 26.sp,
-                letterSpacing = 0.8.sp,
-                color = Color.White
-              )
+              fontSizeSp = 24f,
+              baseColor = Color.White,
+              accentBoxColor = P5Accent
             )
           }
         }
@@ -625,6 +653,64 @@ fun PersonaSectionHeader(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(bottom = 5.dp)
       )
+    }
+  }
+}
+
+@Composable
+fun P5RansomTitle(
+  text: String,
+  fontSizeSp: Float = 20f,
+  baseColor: Color = Color.White,
+  accentBoxColor: Color = P5Accent,
+  modifier: Modifier = Modifier
+) {
+  Row(
+    modifier = modifier,
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(1.dp)
+  ) {
+    text.forEachIndexed { idx, ch ->
+      if (ch == ' ') {
+        Spacer(modifier = Modifier.width(5.dp))
+      } else {
+        val isAccentTile = idx == 0 || (idx > 2 && ch.isLetter() && idx % 5 == 0)
+        val tilt = when (idx % 4) {
+          0 -> -5f
+          1 -> 3f
+          2 -> -2f
+          else -> 4f
+        }
+        Box(
+          modifier = Modifier
+            .graphicsLayer { rotationZ = tilt }
+            .then(
+              if (isAccentTile) {
+                Modifier
+                  .background(accentBoxColor)
+                  .padding(horizontal = 3.dp)
+              } else {
+                Modifier
+              }
+            )
+        ) {
+          Text(
+            text = ch.toString(),
+            style = TextStyle(
+              fontFamily = AntonFontFamily,
+              fontStyle = FontStyle.Italic,
+              fontSize = (if (isAccentTile) fontSizeSp + 1f else fontSizeSp).sp,
+              lineHeight = (fontSizeSp + 2f).sp,
+              color = if (isAccentTile) Color.White else baseColor,
+              shadow = Shadow(
+                color = Color.Black,
+                offset = Offset(2f, 2f),
+                blurRadius = 1f
+              )
+            )
+          )
+        }
+      }
     }
   }
 }

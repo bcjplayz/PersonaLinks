@@ -31,12 +31,19 @@ class AppPreferences(context: Context) {
       prefs.edit().putString(KEY_LAST_MIDNIGHT_DATE, value).apply()
     }
 
+  var customDeadlinesJson: String
+    get() = prefs.getString(KEY_CUSTOM_DEADLINES, "[]") ?: "[]"
+    set(value) {
+      prefs.edit().putString(KEY_CUSTOM_DEADLINES, value).apply()
+    }
+
   companion object {
     private const val PREFS_NAME = "slink_ui_prefs"
     private const val KEY_ALLOW_DUPLICATE_ARCANA = "allow_duplicate_arcana"
     private const val KEY_AFTER_SCHOOL_START_MIN = "after_school_start_minutes"
     private const val KEY_LAST_DAY_TRANSITION_DATE = "last_day_transition_date_key"
     private const val KEY_LAST_MIDNIGHT_DATE = "last_midnight_overlay_date_key"
+    private const val KEY_CUSTOM_DEADLINES = "custom_calendar_deadlines_json"
 
     const val DEFAULT_AFTER_SCHOOL_START_MIN = 13 * 60 // 1:00 PM
     const val MIN_AFTER_SCHOOL_START_MIN = 13 * 60     // 1:00 PM
