@@ -464,9 +464,10 @@ fun DayTransitionOverlay(
   val monthNameText = remember(date) {
     SimpleDateFormat("MMMM", Locale.US).format(targetCal.time)
   }
+  val targetMoon = remember(date) { LunarClockHelper.getMoonPhase(targetCal.time) }
+  val isTargetFullMoon = targetMoon.daysUntilFullMoon == 0
 
   val textMeasurer = rememberTextMeasurer()
-  val density = LocalDensity.current.density
 
   // Matches Image 4 (Persona_3_Reload_20240118175227_578137f4.jpg)
   Box(
@@ -501,6 +502,52 @@ fun DayTransitionOverlay(
         brush = Brush.horizontalGradient(
           colors = listOf(Color(0xFF00409E), Color(0xFF004DBB), Color(0xFF003B94))
         )
+      )
+
+      // Top-right P3R Lunar telemetry badge (Full Moon glow when target is Full Moon)
+      val hudMoonCenter = Offset(w - 38.dp.toPx(), 64.dp.toPx())
+      if (isTargetFullMoon) {
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(Color(0x66FFEA38), Color.Transparent),
+            center = hudMoonCenter,
+            radius = 56.dp.toPx()
+          ),
+          radius = 56.dp.toPx(),
+          center = hudMoonCenter
+        )
+      }
+      drawP3RMoonGraphic(
+        center = hudMoonCenter,
+        radius = 20.dp.toPx(),
+        cycleFraction = targetMoon.cycleFraction,
+        isDarkHour = false
+      )
+      val moonHudTop = textMeasurer.measure(
+        text = if (isTargetFullMoon) "FULL" else "LIMIT",
+        style = TextStyle(
+          fontFamily = PlusJakartaFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 10.sp,
+          letterSpacing = 1.4.sp,
+          color = Color(0xFFFFEA38)
+        )
+      )
+      val moonHudBottom = textMeasurer.measure(
+        text = if (isTargetFullMoon) "MOON" else "${targetMoon.daysUntilFullMoon}",
+        style = TextStyle(
+          fontFamily = AntonFontFamily,
+          fontSize = if (isTargetFullMoon) 15.sp else 23.sp,
+          color = Color(0xFFFFEA38)
+        )
+      )
+      drawText(
+        textLayoutResult = moonHudTop,
+        topLeft = Offset(hudMoonCenter.x - 28.dp.toPx() - moonHudTop.size.width, hudMoonCenter.y - 17.dp.toPx())
+      )
+      drawText(
+        textLayoutResult = moonHudBottom,
+        topLeft = Offset(hudMoonCenter.x - 28.dp.toPx() - moonHudBottom.size.width, hudMoonCenter.y - 5.dp.toPx())
       )
 
       // 3. Year, Month Name & Giant Month Numeral on the left inside the blue band
@@ -623,13 +670,15 @@ fun DayTransitionOverlay(
 
         if (labelPos.x in -120f..(w + 120f) && labelPos.y in -120f..(h + 120f)) {
           val isTargetToday = offsetDays == 0
+          val dayMoon = LunarClockHelper.getMoonPhase(dayCal.time)
+          val isDayFullMoon = dayMoon.daysUntilFullMoon == 0
           val numLayout = textMeasurer.measure(
             text = dayNum,
             style = TextStyle(
               fontFamily = PlusJakartaFontFamily,
               fontWeight = FontWeight.Black,
               fontSize = if (isTargetToday) 32.sp else 29.sp,
-              color = Color.White
+              color = if (isDayFullMoon) Color(0xFFFFEA38) else Color.White
             )
           )
           val dowLayout = textMeasurer.measure(
@@ -639,7 +688,7 @@ fun DayTransitionOverlay(
               fontWeight = FontWeight.ExtraBold,
               fontSize = 13.sp,
               letterSpacing = 0.8.sp,
-              color = Color.White
+              color = if (isDayFullMoon) Color(0xFFFFF39C) else Color.White
             )
           )
           val totalW = numLayout.size.width + 6.dp.toPx() + dowLayout.size.width
@@ -661,31 +710,81 @@ fun DayTransitionOverlay(
             )
           }
 
-          // White day spheres vs Today's yellow-core ring sphere
-          val sphereR = 14.dp.toPx()
+          if (isDayFullMoon) {
+            val fullTagLayout = textMeasurer.measure(
+              text = "FULL MOON",
+              style = TextStyle(
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.Black,
+                fontSize = 8.5.sp,
+                letterSpacing = 0.8.sp,
+                color = Color(0xFFFFEA38)
+              )
+            )
+            drawText(
+              textLayoutResult = fullTagLayout,
+              topLeft = Offset(startX, numTopY - fullTagLayout.size.height - 1.dp.toPx())
+            )
+          }
+
+          // Rail node spheres: Full Moon displays glowing golden Full Moon orb; Today displays cyan/white target orb
+          val sphereR = if (isDayFullMoon) 15.5.dp.toPx() else 14.dp.toPx()
           drawCircle(
             color = Color.Black.copy(alpha = 0.35f),
             radius = sphereR,
             center = Offset(spherePos.x - 2.dp.toPx(), spherePos.y + 3.dp.toPx())
           )
-          if (isTargetToday) {
-            drawCircle(
-              color = Color(0xFFFFE600),
-              radius = sphereR * 0.78f,
-              center = spherePos
-            )
-            drawCircle(
-              color = Color.White,
-              radius = sphereR + 2.dp.toPx(),
-              center = spherePos,
-              style = Stroke(width = 2.6.dp.toPx())
-            )
-          } else {
-            drawCircle(
-              color = Color.White,
-              radius = sphereR,
-              center = spherePos
-            )
+          when {
+            isDayFullMoon -> {
+              drawCircle(
+                brush = Brush.radialGradient(
+                  colors = listOf(Color(0x99FFEA38), Color.Transparent),
+                  center = spherePos,
+                  radius = sphereR * 2.2f
+                ),
+                radius = sphereR * 2.2f,
+                center = spherePos
+              )
+              drawP3RMoonGraphic(
+                center = spherePos,
+                radius = sphereR,
+                cycleFraction = 0.5f,
+                isDarkHour = false
+              )
+              if (isTargetToday) {
+                drawCircle(
+                  color = Color(0xFF47CEFF),
+                  radius = sphereR + 3.5.dp.toPx(),
+                  center = spherePos,
+                  style = Stroke(width = 2.4.dp.toPx())
+                )
+              }
+            }
+            isTargetToday -> {
+              drawCircle(
+                color = Color(0xFF47CEFF),
+                radius = sphereR * 0.86f,
+                center = spherePos
+              )
+              drawCircle(
+                color = Color.White,
+                radius = sphereR * 0.52f,
+                center = spherePos
+              )
+              drawCircle(
+                color = Color.White,
+                radius = sphereR + 2.dp.toPx(),
+                center = spherePos,
+                style = Stroke(width = 2.6.dp.toPx())
+              )
+            }
+            else -> {
+              drawCircle(
+                color = Color.White.copy(alpha = if (offsetDays < 0) 0.78f else 1f),
+                radius = sphereR,
+                center = spherePos
+              )
+            }
           }
         }
       }
@@ -725,15 +824,15 @@ fun PersonaCalendarDialog(
   val palette = LocalPersonaPalette.current
   val isDarkHour = LocalIsDarkHour.current
 
-  val todayCal = remember(currentDate) {
+  val todayKey = remember(currentDate) { LunarClockHelper.dateKeyFor(currentDate) }
+  val todayCal = remember(todayKey) {
     Calendar.getInstance().apply { time = currentDate }
   }
-  val todayKey = remember(currentDate) { LunarClockHelper.dateKeyFor(currentDate) }
   var displayedMonthOffset by remember { mutableIntStateOf(0) }
-  var selectedInspectDate by remember(currentDate) { mutableStateOf(currentDate) }
+  var selectedInspectDate by remember { mutableStateOf(currentDate) }
   var newTargetTitle by remember { mutableStateOf("") }
 
-  val displayedMonthCal = remember(currentDate, displayedMonthOffset) {
+  val displayedMonthCal = remember(todayKey, displayedMonthOffset) {
     (todayCal.clone() as Calendar).apply {
       set(Calendar.DAY_OF_MONTH, 1)
       add(Calendar.MONTH, displayedMonthOffset)
@@ -884,14 +983,15 @@ fun PersonaCalendarDialog(
                 color = cardText
               )
             )
-            if (displayedMonthOffset != 0) {
+            val selectedKey = LunarClockHelper.dateKeyFor(selectedInspectDate)
+            if (displayedMonthOffset != 0 || selectedKey != todayKey) {
               Row(
                 modifier = Modifier
                   .clip(RoundedCornerShape(4.dp))
                   .background(p3DialogAccent.copy(alpha = 0.18f))
                   .clickable(role = Role.Button) {
                     displayedMonthOffset = 0
-                    selectedInspectDate = currentDate
+                    selectedInspectDate = todayCal.time
                   }
                   .padding(horizontal = 6.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -958,6 +1058,7 @@ fun PersonaCalendarDialog(
         val totalSlots = firstDayOffset + daysInMonth
         val rowCount = (totalSlots + 6) / 7
         val selectedKey = LunarClockHelper.dateKeyFor(selectedInspectDate)
+        val fullMoonGold = Color(0xFFFFEA38)
 
         for (rowIdx in 0 until rowCount) {
           Row(
@@ -968,7 +1069,7 @@ fun PersonaCalendarDialog(
               val cellIndex = rowIdx * 7 + colIdx
               val dayNum = cellIndex - firstDayOffset + 1
               if (dayNum < 1 || dayNum > daysInMonth) {
-                Spacer(modifier = Modifier.weight(1f).height(42.dp))
+                Spacer(modifier = Modifier.weight(1f).height(48.dp))
               } else {
                 val cellCal = (displayedMonthCal.clone() as Calendar).apply {
                   set(Calendar.DAY_OF_MONTH, dayNum)
@@ -978,49 +1079,69 @@ fun PersonaCalendarDialog(
                 val cellKey = LunarClockHelper.dateKeyFor(cellDate)
                 val isToday = cellKey == todayKey
                 val isSelected = cellKey == selectedKey
-                val isFullMoon = LunarClockHelper.getMoonPhase(cellDate).daysUntilFullMoon == 0
+                val cellMoon = LunarClockHelper.getMoonPhase(cellDate)
+                val isFullMoon = cellMoon.daysUntilFullMoon == 0
+
+                val cellBg = when {
+                  isSelected && isFullMoon -> fullMoonGold.copy(alpha = 0.34f)
+                  isFullMoon -> fullMoonGold.copy(alpha = if (palette.mode == PersonaThemeMode.P4) 0.38f else 0.20f)
+                  isSelected -> p3DialogAccent.copy(alpha = 0.24f)
+                  isToday -> p3DialogAccent.copy(alpha = 0.14f)
+                  else -> Color.Transparent
+                }
+                val cellBorderColor = when {
+                  isSelected -> p3DialogAccent
+                  isFullMoon -> fullMoonGold
+                  isToday -> p3DialogAccent.copy(alpha = 0.72f)
+                  else -> Color.Transparent
+                }
+                val cellBorderWidth = when {
+                  isSelected -> 2.dp
+                  isFullMoon || isToday -> 1.4.dp
+                  else -> 0.dp
+                }
 
                 Box(
                   modifier = Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .height(48.dp)
                     .padding(2.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(
-                      when {
-                        isToday -> p3DialogAccent.copy(alpha = 0.24f)
-                        isSelected -> p3DialogAccent.copy(alpha = 0.12f)
-                        else -> Color.Transparent
-                      }
-                    )
+                    .background(cellBg)
                     .border(
-                      width = if (isToday) 1.6.dp else if (isSelected) 1.dp else 0.dp,
-                      color = if (isToday) p3DialogAccent else if (isSelected) p3DialogAccent.copy(alpha = 0.5f) else Color.Transparent,
+                      width = cellBorderWidth,
+                      color = cellBorderColor,
                       shape = RoundedCornerShape(4.dp)
                     )
                     .clickable(role = Role.Button) {
                       selectedInspectDate = cellDate
-                    },
+                    }
+                    .testTag("calendar_day_$dayNum"),
                   contentAlignment = Alignment.Center
                 ) {
                   if (isToday) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                       drawCircle(
-                        color = p3DialogAccent.copy(alpha = 0.35f),
-                        radius = size.minDimension * 0.44f,
-                        style = Stroke(width = 1.2.dp.toPx())
+                        color = p3DialogAccent.copy(alpha = 0.38f),
+                        radius = size.minDimension * 0.43f,
+                        style = Stroke(width = 1.3.dp.toPx())
                       )
                     }
                   }
-                  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                  ) {
                     Text(
                       text = "$dayNum",
                       style = TextStyle(
                         fontFamily = PlusJakartaFontFamily,
-                        fontWeight = if (isToday || isSelected) FontWeight.Black else FontWeight.SemiBold,
+                        fontWeight = if (isToday || isSelected || isFullMoon) FontWeight.Black else FontWeight.SemiBold,
                         fontSize = 13.sp,
+                        lineHeight = 14.sp,
                         color = when {
-                          isToday -> if (palette.mode == PersonaThemeMode.P4) palette.textMain else Color.White
+                          isFullMoon && palette.mode != PersonaThemeMode.P4 -> Color(0xFFFFF494)
+                          isSelected || isToday -> if (palette.mode == PersonaThemeMode.P4) palette.textMain else Color.White
                           colIdx == 0 -> Color(0xFFFF7A7E)
                           colIdx == 6 -> Color(0xFF6FE4FF)
                           else -> cardText
@@ -1028,17 +1149,99 @@ fun PersonaCalendarDialog(
                       )
                     )
                     if (isFullMoon) {
-                      Box(
-                        modifier = Modifier
-                          .size(6.dp)
-                          .clip(CircleShape)
-                          .background(Color(0xFFFFEA38))
-                      )
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                      ) {
+                        P3RMoonPhaseBadge(
+                          cycleFraction = 0.5f,
+                          isDarkHour = isDarkHour,
+                          modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                          text = "FULL",
+                          style = TextStyle(
+                            fontFamily = PlusJakartaFontFamily,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 7.5.sp,
+                            color = if (palette.mode == PersonaThemeMode.P4) Color(0xFF7A4B00) else fullMoonGold
+                          )
+                        )
+                      }
                     }
                   }
                 }
               }
             }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Selected Date Lunar Phase & Full Moon Telemetry Strip
+        val isInspectedFullMoon = inspectedMoon.daysUntilFullMoon == 0
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .background(
+              if (isInspectedFullMoon) fullMoonGold.copy(alpha = 0.16f) else p3DialogAccent.copy(alpha = 0.10f)
+            )
+            .border(
+              1.2.dp,
+              if (isInspectedFullMoon) fullMoonGold else p3DialogAccent.copy(alpha = 0.4f),
+              RoundedCornerShape(4.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+          ) {
+            P3RMoonPhaseBadge(
+              cycleFraction = inspectedMoon.cycleFraction,
+              isDarkHour = isDarkHour,
+              modifier = Modifier.size(22.dp)
+            )
+            Column {
+              Text(
+                text = inspectedTitle.uppercase(),
+                style = TextStyle(
+                  fontFamily = PlusJakartaFontFamily,
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 11.5.sp,
+                  color = cardText
+                )
+              )
+              Text(
+                text = if (isInspectedFullMoon) "FULL MOON OPERATION WINDOW" else "${inspectedMoon.name} · Next Full Moon in ${inspectedMoon.daysUntilFullMoon}d",
+                style = TextStyle(
+                  fontFamily = PlusJakartaFontFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 10.sp,
+                  color = if (isInspectedFullMoon && palette.mode != PersonaThemeMode.P4) fullMoonGold else cardMuted
+                )
+              )
+            }
+          }
+
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(3.dp))
+              .background(if (isInspectedFullMoon) fullMoonGold else p3DialogAccent.copy(alpha = 0.20f))
+              .padding(horizontal = 7.dp, vertical = 3.dp)
+          ) {
+            Text(
+              text = if (isInspectedFullMoon) "FULL MOON" else "LIMIT ${inspectedMoon.daysUntilFullMoon}d",
+              style = TextStyle(
+                fontFamily = AntonFontFamily,
+                fontSize = 11.sp,
+                color = if (isInspectedFullMoon) Color.Black else p3DialogAccent
+              )
+            )
           }
         }
 

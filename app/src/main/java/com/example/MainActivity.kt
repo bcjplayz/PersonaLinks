@@ -49,8 +49,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -96,6 +98,7 @@ import com.example.ui.screens.SocialStatsScreen
 import com.example.ui.screens.StatusHomeScreen
 import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.SLinkTheme
@@ -342,10 +345,11 @@ fun SLinkMainApp(
             currentDate = currentClockDate,
             afterSchoolStartMinutes = afterSchoolStartMinutes,
             upcomingReminder = calendarSnapshot.primaryReminder,
-            onDateTimeClick = { viewModel.openCalendarModal() }
+            onDateTimeClick = { viewModel.openCalendarModal() },
+            modifier = Modifier.zIndex(2f)
           )
 
-        Box(modifier = Modifier.weight(1f)) {
+        Box(modifier = Modifier.weight(1f).zIndex(0f)) {
           when (selectedTab) {
             MainTab.STATUS -> StatusHomeScreen(
               themeMode = themeMode,
@@ -466,7 +470,8 @@ fun SLinkMainApp(
 
         PersonaBottomNavBar(
           selectedTab = selectedTab,
-          onSelectTab = { viewModel.selectTab(it) }
+          onSelectTab = { viewModel.selectTab(it) },
+          modifier = Modifier.zIndex(2f)
         )
       }
 
@@ -690,7 +695,8 @@ fun SLinkMainApp(
 @Composable
 private fun PersonaBottomNavBar(
   selectedTab: MainTab,
-  onSelectTab: (MainTab) -> Unit
+  onSelectTab: (MainTab) -> Unit,
+  modifier: Modifier = Modifier
 ) {
   val palette = LocalPersonaPalette.current
   val isDarkHour = LocalIsDarkHour.current
@@ -711,7 +717,7 @@ private fun PersonaBottomNavBar(
   }
 
   Column(
-    modifier = Modifier
+    modifier = modifier
       .fillMaxWidth()
       .background(navBgColor)
       .navigationBarsPadding()
@@ -774,7 +780,8 @@ private fun PersonaBottomNavBar(
             Text(
               text = tab.label.uppercase(),
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = if (palette.mode == PersonaThemeMode.P5) LibreFranklinFontFamily else AntonFontFamily,
+                fontWeight = if (palette.mode == PersonaThemeMode.P5) FontWeight.Black else FontWeight.Normal,
                 fontSize = 10.sp,
                 letterSpacing = 0.4.sp,
                 color = tint

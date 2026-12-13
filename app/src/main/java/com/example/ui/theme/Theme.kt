@@ -191,7 +191,7 @@ fun SLinkTheme(
   CompositionLocalProvider(LocalPersonaPalette provides palette) {
     MaterialTheme(
       colorScheme = colorScheme,
-      typography = PersonaTypography,
+      typography = if (mode == PersonaThemeMode.P5) P5Typography else PersonaTypography,
       content = content
     )
   }

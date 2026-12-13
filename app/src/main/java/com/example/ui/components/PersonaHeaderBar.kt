@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -58,6 +59,8 @@ import com.example.model.LunarClockHelper
 import com.example.model.MoonPhaseInfo
 import com.example.model.PersonaThemeMode
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P4RainbowColors
@@ -266,30 +269,31 @@ private fun P5RoyalHeaderBar(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .clipToBounds()
         .background(Color(0xFF0A0A0D))
         .statusBarsPadding()
     ) {
-      // Crimson & stark black diagonal halftone comic background strip
+      // Crimson & stark black diagonal halftone comic background strip positioned cleanly between left/right HUD
       Canvas(modifier = Modifier.matchParentSize()) {
         val w = size.width
         val h = size.height
         val redWedge = Path().apply {
-          moveTo(w * 0.42f, 0f)
+          moveTo(w * 0.48f, 0f)
           lineTo(w, 0f)
           lineTo(w, h)
-          lineTo(w * 0.28f, h)
+          lineTo(w * 0.38f, h)
           close()
         }
         drawPath(redWedge, color = Color(0xFFB3000E))
 
-        val darkStrip = Path().apply {
-          moveTo(w * 0.44f, 0f)
-          lineTo(w * 0.49f, 0f)
-          lineTo(w * 0.35f, h)
-          lineTo(w * 0.30f, h)
+        val dividerStripe = Path().apply {
+          moveTo(w * 0.48f, 0f)
+          lineTo(w * 0.515f, 0f)
+          lineTo(w * 0.415f, h)
+          lineTo(w * 0.38f, h)
           close()
         }
-        drawPath(darkStrip, color = Color.White.copy(alpha = 0.88f))
+        drawPath(dividerStripe, color = Color.White.copy(alpha = 0.90f))
       }
 
       Row(
@@ -309,7 +313,8 @@ private fun P5RoyalHeaderBar(
         // Left: Image 2 P5 Day Tracker Widget (Month / Day + slanted WEEKDAY + Period)
         Box(
           modifier = Modifier
-            .graphicsLayer { rotationZ = -2.2f }
+            .weight(0.41f)
+            .graphicsLayer { rotationZ = -2f }
             .padding(end = 6.dp)
             .testTag("p5_day_tracker_hud")
         ) {
@@ -320,7 +325,7 @@ private fun P5RoyalHeaderBar(
                 .clip(paperCardShape)
                 .background(Color.White)
                 .border(2.dp, Color.Black, paperCardShape)
-                .padding(horizontal = 9.dp, vertical = 3.dp)
+                .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -329,67 +334,71 @@ private fun P5RoyalHeaderBar(
                 Text(
                   text = monthNum,
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
+                    fontFamily = LibreFranklinFontFamily,
+                    fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
-                    fontSize = 22.sp,
-                    lineHeight = 22.sp,
+                    fontSize = 20.sp,
+                    lineHeight = 20.sp,
                     color = Color.Black
                   )
                 )
                 Text(
                   text = "/",
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
+                    fontFamily = LibreFranklinFontFamily,
+                    fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
-                    fontSize = 23.sp,
-                    lineHeight = 23.sp,
+                    fontSize = 21.sp,
+                    lineHeight = 21.sp,
                     color = P5Accent
                   )
                 )
                 Text(
                   text = dayNum,
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
+                    fontFamily = LibreFranklinFontFamily,
+                    fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,
-                    fontSize = 25.sp,
-                    lineHeight = 25.sp,
+                    fontSize = 23.sp,
+                    lineHeight = 23.sp,
                     color = Color.Black
                   )
                 )
                 Spacer(modifier = Modifier.width(3.dp))
-                Text(text = moon.emoji, fontSize = 13.sp)
+                Text(text = moon.emoji, fontSize = 12.sp)
               }
             }
 
             // Jagged slanted BLACK weekday banner overlapping bottom edge
             Box(
               modifier = Modifier
-                .offset(x = 8.dp, y = (-4).dp)
-                .graphicsLayer { rotationZ = -2.8f }
+                .offset(x = 6.dp, y = (-4).dp)
+                .graphicsLayer { rotationZ = -2.5f }
                 .background(Color.Black)
                 .border(1.5.dp, Color.White)
-                .padding(horizontal = 8.dp, vertical = 1.dp)
+                .padding(horizontal = 7.dp, vertical = 1.dp)
             ) {
               Text(
                 text = weekdayFull,
                 style = TextStyle(
-                  fontFamily = AntonFontFamily,
+                  fontFamily = LibreFranklinFontFamily,
+                  fontWeight = FontWeight.Black,
                   fontStyle = FontStyle.Italic,
-                  fontSize = 11.5.sp,
-                  letterSpacing = 0.8.sp,
+                  fontSize = 10.5.sp,
+                  letterSpacing = 0.6.sp,
                   color = Color.White
                 ),
                 maxLines = 1
               )
             }
 
-            // Period & live clock beneath weekday cutout
+            // Period & live clock beneath weekday cutout (compact so it never collides with diagonal stripe)
             Text(
               text = "${period.title} · $clockStr",
               style = TextStyle(
-                fontFamily = PlusJakartaFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 11.sp,
+                fontFamily = LibreFranklinFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.5.sp,
                 color = Color.White,
                 shadow = Shadow(
                   color = Color.Black,
@@ -398,13 +407,15 @@ private fun P5RoyalHeaderBar(
                 )
               ),
               maxLines = 1,
-              modifier = Modifier.padding(start = 4.dp)
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.padding(start = 2.dp)
             )
           }
         }
 
         // Right: Image 2 "Days until <Event>: <Count>" + Slanted Red Mission Strip
-        val reminderTitle = upcomingReminder?.title ?: "Christmas"
+        val rawTitle = (upcomingReminder?.title ?: "Christmas").trimEnd().removeSuffix(":").trimEnd()
+        val displayTitle = if (rawTitle.contains(":")) rawTitle else "$rawTitle:"
         val daysCountText = when (val d = upcomingReminder?.daysUntil) {
           null -> "—"
           0 -> "0"
@@ -420,17 +431,18 @@ private fun P5RoyalHeaderBar(
         Column(
           horizontalAlignment = Alignment.End,
           modifier = Modifier
-            .weight(1f)
-            .padding(start = 6.dp)
+            .weight(0.59f)
+            .padding(start = 14.dp)
             .testTag("p5_days_until_hud")
         ) {
           Text(
             text = "Days until",
             style = TextStyle(
-              fontFamily = AntonFontFamily,
+              fontFamily = LibreFranklinFontFamily,
+              fontWeight = FontWeight.Black,
               fontStyle = FontStyle.Italic,
               fontSize = 11.sp,
-              letterSpacing = 0.5.sp,
+              letterSpacing = 0.4.sp,
               color = Color(0xFFFFD8DB),
               shadow = Shadow(color = Color.Black, offset = Offset(2f, 2f), blurRadius = 2f)
             )
@@ -441,12 +453,13 @@ private fun P5RoyalHeaderBar(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
             Text(
-              text = "$reminderTitle:",
+              text = displayTitle,
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = LibreFranklinFontFamily,
+                fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
-                fontSize = 17.sp,
-                lineHeight = 18.sp,
+                fontSize = 15.5.sp,
+                lineHeight = 17.sp,
                 color = Color.White,
                 shadow = Shadow(color = Color.Black, offset = Offset(3f, 3f), blurRadius = 2f)
               ),
@@ -467,10 +480,11 @@ private fun P5RoyalHeaderBar(
               Text(
                 text = daysCountText,
                 style = TextStyle(
-                  fontFamily = AntonFontFamily,
+                  fontFamily = LibreFranklinFontFamily,
+                  fontWeight = FontWeight.Black,
                   fontStyle = FontStyle.Italic,
-                  fontSize = 20.sp,
-                  lineHeight = 20.sp,
+                  fontSize = 19.sp,
+                  lineHeight = 19.sp,
                   color = Color.Black
                 )
               )
@@ -489,10 +503,10 @@ private fun P5RoyalHeaderBar(
             Text(
               text = missionSubtext,
               style = TextStyle(
-                fontFamily = PlusJakartaFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 9.5.sp,
-                letterSpacing = 0.4.sp,
+                fontFamily = ArsenalFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+                letterSpacing = 0.3.sp,
                 color = Color.White
               ),
               maxLines = 1,

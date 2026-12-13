@@ -54,6 +54,8 @@ import com.example.ui.components.P3RListBackdrop
 import com.example.ui.components.PersonaSectionHeader
 import com.example.ui.components.SocialLinkRowCard
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P4Accent
@@ -439,7 +441,8 @@ fun StatusHomeScreen(
             Text(
               text = "RECENT BONDS",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = if (isP5) LibreFranklinFontFamily else AntonFontFamily,
+                fontWeight = if (isP5) FontWeight.Black else FontWeight.Normal,
                 fontStyle = FontStyle.Italic,
                 fontSize = 18.sp,
                 letterSpacing = 0.8.sp,
@@ -450,9 +453,9 @@ fun StatusHomeScreen(
               Text(
                 text = "Showing ${recentLinks.size} of $activeCount",
                 style = TextStyle(
-                  fontFamily = PlusJakartaFontFamily,
+                  fontFamily = if (isP5) ArsenalFontFamily else PlusJakartaFontFamily,
                   fontWeight = FontWeight.Bold,
-                  fontSize = 12.sp,
+                  fontSize = 12.5.sp,
                   color = secondaryTextColor
                 )
               )

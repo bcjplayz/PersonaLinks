@@ -54,9 +54,9 @@ import com.example.data.CalendarReminderSnapshot
 import com.example.model.SocialStat
 import com.example.model.StatDefinition
 import com.example.ui.components.P5RansomTitle
-import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.P5Accent
-import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SeverDangerRed
 
 @Composable
@@ -123,7 +123,8 @@ fun P5CampCommandHeader(
             Text(
               text = "01",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = LibreFranklinFontFamily,
+                fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
                 fontSize = 11.sp,
                 color = Color.White
@@ -131,8 +132,8 @@ fun P5CampCommandHeader(
             )
           }
           P5RansomTitle(
-            text = "CAMP & MAIN",
-            fontSizeSp = 21f,
+            text = "CaMP & MaiN",
+            fontSizeSp = 19.5f,
             baseColor = Color.White,
             accentBoxColor = P5Accent
           )
@@ -140,10 +141,10 @@ fun P5CampCommandHeader(
         Text(
           text = "COMMAND SELECT · PHANTOM NETWORK",
           style = TextStyle(
-            fontFamily = PlusJakartaFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 9.5.sp,
-            letterSpacing = 1.1.sp,
+            fontFamily = ArsenalFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            letterSpacing = 0.9.sp,
             color = Color(0xFFFFD8DB)
           ),
           maxLines = 1,
@@ -177,10 +178,11 @@ fun P5CampCommandHeader(
       Text(
         text = "NEW LINK",
         style = TextStyle(
-          fontFamily = AntonFontFamily,
+          fontFamily = LibreFranklinFontFamily,
+          fontWeight = FontWeight.Black,
           fontStyle = FontStyle.Italic,
-          fontSize = 15.sp,
-          letterSpacing = 0.6.sp,
+          fontSize = 14.sp,
+          letterSpacing = 0.4.sp,
           color = Color.White
         )
       )
@@ -239,6 +241,8 @@ fun P5PalaceCountdownCard(
     verticalArrangement = Arrangement.spacedBy(6.dp)
   ) {
     // Top Image-2 style "Days until <Event>: <Count>" header
+    val rawPrimaryTitle = (primary?.title ?: "Christmas").trimEnd().removeSuffix(":").trimEnd()
+    val displayPrimaryTitle = if (rawPrimaryTitle.contains(":")) rawPrimaryTitle else "$rawPrimaryTitle:"
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -248,20 +252,22 @@ fun P5PalaceCountdownCard(
         Text(
           text = "Days until",
           style = TextStyle(
-            fontFamily = AntonFontFamily,
+            fontFamily = LibreFranklinFontFamily,
+            fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
             fontSize = 12.sp,
-            letterSpacing = 0.6.sp,
+            letterSpacing = 0.4.sp,
             color = P5Accent
           )
         )
         Text(
-          text = "${primary?.title ?: "Christmas"}:",
+          text = displayPrimaryTitle,
           style = TextStyle(
-            fontFamily = AntonFontFamily,
+            fontFamily = LibreFranklinFontFamily,
+            fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
-            fontSize = 23.sp,
-            lineHeight = 24.sp,
+            fontSize = 21.sp,
+            lineHeight = 23.sp,
             color = Color.White,
             shadow = Shadow(color = Color.Black, offset = Offset(3f, 3f), blurRadius = 2f)
           ),
@@ -288,10 +294,11 @@ fun P5PalaceCountdownCard(
             else -> "$d"
           },
           style = TextStyle(
-            fontFamily = AntonFontFamily,
+            fontFamily = LibreFranklinFontFamily,
+            fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
-            fontSize = if (primary?.daysUntil == 0) 18.sp else 26.sp,
-            lineHeight = 26.sp,
+            fontSize = if (primary?.daysUntil == 0) 17.sp else 25.sp,
+            lineHeight = 25.sp,
             color = Color.Black
           )
         )
@@ -310,9 +317,9 @@ fun P5PalaceCountdownCard(
       Text(
         text = primary?.subtitle ?: "Dec 25 · Calendar Holiday",
         style = TextStyle(
-          fontFamily = PlusJakartaFontFamily,
-          fontWeight = FontWeight.ExtraBold,
-          fontSize = 12.sp,
+          fontFamily = ArsenalFontFamily,
+          fontWeight = FontWeight.Bold,
+          fontSize = 13.sp,
           color = Color.White
         ),
         maxLines = 1,
@@ -332,10 +339,10 @@ fun P5PalaceCountdownCard(
         Text(
           text = "『 ${ev.title} (${ev.dateLabel}) 』",
           style = TextStyle(
-            fontFamily = PlusJakartaFontFamily,
+            fontFamily = ArsenalFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.5.sp,
-            color = Color.White.copy(alpha = 0.92f)
+            fontSize = 12.5.sp,
+            color = Color.White.copy(alpha = 0.94f)
           ),
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -344,9 +351,10 @@ fun P5PalaceCountdownCard(
         Text(
           text = if (ev.daysUntil == 0) "TODAY" else "${ev.daysUntil} DAYS",
           style = TextStyle(
-            fontFamily = AntonFontFamily,
+            fontFamily = LibreFranklinFontFamily,
+            fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             color = Color(0xFFFFB3B8)
           )
         )
@@ -382,9 +390,10 @@ fun P5PalaceCountdownCard(
           Text(
             text = "SYNC DEVICE CALENDAR",
             style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontSize = 12.sp,
-              letterSpacing = 0.5.sp,
+              fontFamily = LibreFranklinFontFamily,
+              fontWeight = FontWeight.Black,
+              fontSize = 11.sp,
+              letterSpacing = 0.4.sp,
               color = Color.Black
             ),
             maxLines = 1
@@ -415,9 +424,10 @@ fun P5PalaceCountdownCard(
         Text(
           text = if (calendarSnapshot.hasCalendarPermission) "CALENDAR & TARGETS" else "CUSTOM TARGETS",
           style = TextStyle(
-            fontFamily = AntonFontFamily,
-            fontSize = 12.sp,
-            letterSpacing = 0.5.sp,
+            fontFamily = LibreFranklinFontFamily,
+            fontWeight = FontWeight.Black,
+            fontSize = 11.sp,
+            letterSpacing = 0.4.sp,
             color = Color.White
           ),
           maxLines = 1
@@ -468,8 +478,8 @@ fun P5CampCooperationCard(
           .padding(horizontal = 9.dp, vertical = 3.dp)
       ) {
         P5RansomTitle(
-          text = "COOPERATION",
-          fontSizeSp = 17f,
+          text = "CooPeRaTioN",
+          fontSizeSp = 16.5f,
           baseColor = Color.White,
           accentBoxColor = P5Accent
         )
@@ -490,9 +500,10 @@ fun P5CampCooperationCard(
         Text(
           text = "ALL BONDS",
           style = TextStyle(
-            fontFamily = AntonFontFamily,
+            fontFamily = LibreFranklinFontFamily,
+            fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
-            fontSize = 13.sp,
+            fontSize = 12.5.sp,
             color = Color.White
           )
         )
@@ -556,17 +567,18 @@ private fun P5CommandMetricBlock(
     Text(
       text = value,
       style = TextStyle(
-        fontFamily = AntonFontFamily,
+        fontFamily = LibreFranklinFontFamily,
+        fontWeight = FontWeight.Black,
         fontStyle = FontStyle.Italic,
-        fontSize = 23.sp,
-        lineHeight = 24.sp,
+        fontSize = 22.sp,
+        lineHeight = 23.sp,
         color = valueColor
       )
     )
     Text(
       text = label,
       style = TextStyle(
-        fontFamily = PlusJakartaFontFamily,
+        fontFamily = LibreFranklinFontFamily,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 9.5.sp,
         letterSpacing = 0.6.sp,
@@ -623,8 +635,8 @@ fun P5CampParametersCard(
           .padding(horizontal = 8.dp, vertical = 2.dp)
       ) {
         P5RansomTitle(
-          text = "STATUS / STATS",
-          fontSizeSp = 16f,
+          text = "STaTuS / STaTS",
+          fontSizeSp = 15.5f,
           baseColor = Color.Black,
           accentBoxColor = P5Accent
         )
@@ -633,10 +645,11 @@ fun P5CampParametersCard(
       Text(
         text = "TRAIN & TASKS ›",
         style = TextStyle(
-          fontFamily = AntonFontFamily,
+          fontFamily = LibreFranklinFontFamily,
+          fontWeight = FontWeight.Black,
           fontStyle = FontStyle.Italic,
-          fontSize = 13.sp,
-          letterSpacing = 0.6.sp,
+          fontSize = 12.sp,
+          letterSpacing = 0.4.sp,
           color = P5Accent
         )
       )
@@ -662,7 +675,7 @@ fun P5CampParametersCard(
           Text(
             text = def.name.uppercase(),
             style = TextStyle(
-              fontFamily = PlusJakartaFontFamily,
+              fontFamily = LibreFranklinFontFamily,
               fontWeight = FontWeight.ExtraBold,
               fontSize = 11.sp,
               color = Color.White
@@ -690,9 +703,10 @@ fun P5CampParametersCard(
           Text(
             text = if (isMax) "MAX" else "LV.$rank",
             style = TextStyle(
-              fontFamily = AntonFontFamily,
+              fontFamily = LibreFranklinFontFamily,
+              fontWeight = FontWeight.Black,
               fontStyle = FontStyle.Italic,
-              fontSize = 13.sp,
+              fontSize = 12.5.sp,
               color = if (isMax) Color(0xFFFFD600) else Color.White
             ),
             modifier = Modifier.widthIn(min = 34.dp)
@@ -701,9 +715,9 @@ fun P5CampParametersCard(
           Text(
             text = rankLabel,
             style = TextStyle(
-              fontFamily = PlusJakartaFontFamily,
-              fontWeight = FontWeight.SemiBold,
-              fontSize = 11.sp,
+              fontFamily = ArsenalFontFamily,
+              fontWeight = FontWeight.Bold,
+              fontSize = 12.sp,
               color = Color(0xFFD0C4C8)
             ),
             maxLines = 1,

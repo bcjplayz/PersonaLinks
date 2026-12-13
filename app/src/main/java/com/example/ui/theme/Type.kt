@@ -29,6 +29,41 @@ val PlusJakartaFontFamily = FontFamily(
   Font(R.font.plus_jakarta_sans, FontWeight.ExtraBold)
 )
 
+// Persona 5 Royal Regular Text (Optima-inspired free Google Font)
+val ArsenalFontFamily = FontFamily(
+  Font(R.font.arsenal, FontWeight.Normal),
+  Font(R.font.arsenal, FontWeight.Bold)
+)
+
+// Persona 5 Royal Time, Deadline, Actions & HUD (Franklin Gothic family)
+val LibreFranklinFontFamily = FontFamily(
+  Font(R.font.libre_franklin, FontWeight.Medium),
+  Font(R.font.libre_franklin, FontWeight.Bold),
+  Font(R.font.libre_franklin, FontWeight.ExtraBold),
+  Font(R.font.libre_franklin, FontWeight.Black)
+)
+
+// Persona 5 Royal Main Menu Ransom-Note Mix (Clarendon slab, Futura geometric, Cooper chunky, Times serif, Franklin)
+val ArvoFontFamily = FontFamily(
+  Font(R.font.arvo, FontWeight.Bold)
+)
+
+val JostFontFamily = FontFamily(
+  Font(R.font.jost, FontWeight.ExtraBold)
+)
+
+val TitanOneFontFamily = FontFamily(
+  Font(R.font.titan_one, FontWeight.Normal)
+)
+
+val P5RansomFontPool = listOf(
+  PlayfairFontFamily,
+  TitanOneFontFamily,
+  ArvoFontFamily,
+  JostFontFamily,
+  LibreFranklinFontFamily
+)
+
 val PersonaTypography = Typography(
   displayLarge = TextStyle(
     fontFamily = AntonFontFamily,
@@ -95,5 +130,75 @@ val PersonaTypography = Typography(
     fontSize = 11.sp,
     lineHeight = 14.sp,
     letterSpacing = 0.5.sp
+  )
+)
+
+// Persona 5 Royal dedicated typography: Arsenal for regular text, Libre Franklin for HUD/actions
+val P5Typography = Typography(
+  displayLarge = TextStyle(
+    fontFamily = LibreFranklinFontFamily,
+    fontWeight = FontWeight.Black,
+    fontSize = 46.sp,
+    lineHeight = 48.sp,
+    letterSpacing = 0.4.sp
+  ),
+  displayMedium = TextStyle(
+    fontFamily = LibreFranklinFontFamily,
+    fontWeight = FontWeight.Black,
+    fontSize = 32.sp,
+    lineHeight = 35.sp,
+    letterSpacing = 0.3.sp
+  ),
+  headlineMedium = TextStyle(
+    fontFamily = LibreFranklinFontFamily,
+    fontWeight = FontWeight.Black,
+    fontSize = 25.sp,
+    lineHeight = 29.sp,
+    letterSpacing = 0.3.sp
+  ),
+  titleLarge = TextStyle(
+    fontFamily = ArsenalFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 20.sp,
+    lineHeight = 24.sp
+  ),
+  titleMedium = TextStyle(
+    fontFamily = ArsenalFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 16.sp,
+    lineHeight = 21.sp
+  ),
+  bodyLarge = TextStyle(
+    fontFamily = ArsenalFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 15.sp,
+    lineHeight = 22.sp
+  ),
+  bodyMedium = TextStyle(
+    fontFamily = ArsenalFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 14.sp,
+    lineHeight = 20.sp
+  ),
+  labelLarge = TextStyle(
+    fontFamily = LibreFranklinFontFamily,
+    fontWeight = FontWeight.Black,
+    fontSize = 15.sp,
+    lineHeight = 18.sp,
+    letterSpacing = 0.6.sp
+  ),
+  labelMedium = TextStyle(
+    fontFamily = LibreFranklinFontFamily,
+    fontWeight = FontWeight.ExtraBold,
+    fontStyle = FontStyle.Italic,
+    fontSize = 13.5.sp,
+    lineHeight = 17.sp
+  ),
+  labelSmall = TextStyle(
+    fontFamily = LibreFranklinFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 11.sp,
+    lineHeight = 14.sp,
+    letterSpacing = 0.4.sp
   )
 )

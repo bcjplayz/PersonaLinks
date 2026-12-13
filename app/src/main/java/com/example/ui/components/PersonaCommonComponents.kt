@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -73,6 +74,8 @@ import com.example.model.ARCANAS
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
@@ -80,6 +83,7 @@ import com.example.ui.theme.P4Accent
 import com.example.ui.theme.P4Ink
 import com.example.ui.theme.P4RainbowColors
 import com.example.ui.theme.P5Accent
+import com.example.ui.theme.P5RansomFontPool
 import com.example.ui.theme.PlayfairFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
 import kotlinx.coroutines.delay
@@ -126,7 +130,7 @@ fun P3RListBackdrop(
     label = "p4_flower_spin"
   )
 
-  Box(modifier = modifier.fillMaxSize()) {
+  Box(modifier = modifier.fillMaxSize().clipToBounds()) {
     when (palette.mode) {
       PersonaThemeMode.P3 -> {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -373,14 +377,14 @@ fun P3RListBackdrop(
             bx += barW
           }
 
-          // 2. Right-side concentric black & off-white star-tunnel rings (Image 1 right edge)
-          val starOrigin = Offset(w * 0.94f + floatX * 0.35f, h * 0.56f + floatY * 0.3f)
-          for (ring in 9 downTo 1) {
+          // 2. Right-side concentric black & off-white star-tunnel rings (clipped inside content backdrop)
+          val starOrigin = Offset(w * 0.96f + floatX * 0.35f, h * 0.60f + floatY * 0.3f)
+          for (ring in 8 downTo 1) {
             val isWhiteRing = ring % 2 == 0
             drawP5SpikyBurst(
               center = starOrigin,
-              outerRadius = ring * 44.dp.toPx(),
-              innerRadius = ring * 24.dp.toPx(),
+              outerRadius = ring * 34.dp.toPx(),
+              innerRadius = ring * 18.dp.toPx(),
               points = 5,
               rotationDeg = -18f + (if (ring % 2 == 0) 1f else -1f) * pulsePhase * 2.5f,
               color = if (isWhiteRing) Color(0xFFECECF2) else Color(0xFF0A0A0D)
@@ -631,8 +635,8 @@ fun PersonaSectionHeader(
               )
             }
             P5RansomTitle(
-              text = title.uppercase(),
-              fontSizeSp = 24f,
+              text = title,
+              fontSizeSp = 22f,
               baseColor = Color.White,
               accentBoxColor = P5Accent
             )
@@ -646,6 +650,7 @@ fun PersonaSectionHeader(
         text = subtitle.uppercase(),
         style = MaterialTheme.typography.labelSmall.copy(
           color = if (palette.mode == PersonaThemeMode.P4) P4Ink else palette.textMuted,
+          fontFamily = if (palette.mode == PersonaThemeMode.P5) LibreFranklinFontFamily else PlusJakartaFontFamily,
           fontWeight = FontWeight.ExtraBold,
           fontSize = 11.5.sp
         ),
@@ -665,10 +670,11 @@ fun P5RansomTitle(
   accentBoxColor: Color = P5Accent,
   modifier: Modifier = Modifier
 ) {
+  val fontPool = P5RansomFontPool
   Row(
     modifier = modifier,
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(1.dp)
+    horizontalArrangement = Arrangement.spacedBy(2.dp)
   ) {
     text.forEachIndexed { idx, ch ->
       if (ch == ' ') {
@@ -676,11 +682,21 @@ fun P5RansomTitle(
       } else {
         val isAccentTile = idx == 0 || (idx > 2 && ch.isLetter() && idx % 5 == 0)
         val tilt = when (idx % 4) {
-          0 -> -5f
-          1 -> 3f
+          0 -> -4f
+          1 -> 2.5f
           2 -> -2f
-          else -> 4f
+          else -> 3.5f
         }
+        val chosenFont = fontPool[idx % fontPool.size]
+        val isMixedLower = ch.isLetter() && (idx % 4 == 1 || idx % 7 == 3)
+        val displayChar = if (text.any { it.isLowerCase() }) {
+          ch.toString()
+        } else if (isMixedLower) {
+          ch.lowercase()
+        } else {
+          ch.uppercase()
+        }
+
         Box(
           modifier = Modifier
             .graphicsLayer { rotationZ = tilt }
@@ -688,18 +704,19 @@ fun P5RansomTitle(
               if (isAccentTile) {
                 Modifier
                   .background(accentBoxColor)
-                  .padding(horizontal = 3.dp)
+                  .padding(horizontal = 4.dp, vertical = 1.dp)
               } else {
-                Modifier
+                Modifier.padding(horizontal = 0.5.dp)
               }
             )
         ) {
           Text(
-            text = ch.toString(),
+            text = displayChar,
             style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = (if (isAccentTile) fontSizeSp + 1f else fontSizeSp).sp,
+              fontFamily = chosenFont,
+              fontWeight = FontWeight.Black,
+              fontStyle = if (idx % 3 == 1) FontStyle.Italic else FontStyle.Normal,
+              fontSize = (if (isAccentTile) fontSizeSp else fontSizeSp - 0.5f).sp,
               lineHeight = (fontSizeSp + 2f).sp,
               color = if (isAccentTile) Color.White else baseColor,
               shadow = Shadow(
@@ -1223,7 +1240,8 @@ private fun P5ConfidantRowCard(
             Text(
               text = "ARCANA",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = LibreFranklinFontFamily,
+                fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
                 fontSize = 10.sp,
                 color = Color(0xFFFFE600)
@@ -1233,10 +1251,11 @@ private fun P5ConfidantRowCard(
           Text(
             text = link.arcana,
             style = TextStyle(
-              fontFamily = AntonFontFamily,
+              fontFamily = LibreFranklinFontFamily,
+              fontWeight = FontWeight.Black,
               fontStyle = FontStyle.Italic,
-              fontSize = 21.sp,
-              letterSpacing = 0.4.sp,
+              fontSize = 19.sp,
+              letterSpacing = 0.2.sp,
               color = arcanaColor
             ),
             maxLines = 1,
@@ -1252,7 +1271,8 @@ private fun P5ConfidantRowCard(
             Text(
               text = "REV",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = LibreFranklinFontFamily,
+                fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
                 fontSize = 11.sp,
                 color = Color.White
@@ -1267,9 +1287,10 @@ private fun P5ConfidantRowCard(
             Text(
               text = "MAX",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = LibreFranklinFontFamily,
+                fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
-                fontSize = 25.sp,
+                fontSize = 23.sp,
                 color = rankNumColor
               )
             )
@@ -1277,9 +1298,10 @@ private fun P5ConfidantRowCard(
             Text(
               text = "RANK",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = LibreFranklinFontFamily,
+                fontWeight = FontWeight.ExtraBold,
                 fontStyle = FontStyle.Italic,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 color = Color(0xFFD6D6DE)
               ),
               modifier = Modifier.padding(bottom = 4.dp)
@@ -1287,10 +1309,11 @@ private fun P5ConfidantRowCard(
             Text(
               text = "${link.rankInt}",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = LibreFranklinFontFamily,
+                fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
-                fontSize = 27.sp,
-                lineHeight = 27.sp,
+                fontSize = 25.sp,
+                lineHeight = 25.sp,
                 color = rankNumColor
               )
             )
@@ -1306,7 +1329,7 @@ private fun P5ConfidantRowCard(
           .background(Color.Black)
       )
 
-      // Bottom white/mint strip: Companion Name
+      // Bottom white/mint strip: Companion Name (Arsenal regular P5 font)
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -1317,9 +1340,9 @@ private fun P5ConfidantRowCard(
         Text(
           text = subtitleLabel,
           style = TextStyle(
-            fontFamily = PlusJakartaFontFamily,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 13.5.sp,
+            fontFamily = ArsenalFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.5.sp,
             color = bottomTextColor
           ),
           maxLines = 1,
