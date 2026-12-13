@@ -78,6 +78,9 @@ import com.example.ui.components.P3RListBackdrop
 import com.example.ui.components.PersonaCtaButton
 import com.example.ui.components.PersonaSectionHeader
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P4Accent
@@ -202,8 +205,12 @@ fun ArcanaCompendiumScreen(
                 Text(
                   text = ArcanaCompendiumCatalog.GUIDE_TITLE,
                   style = TextStyle(
-                    fontFamily = if (isP4) PlayfairFontFamily else AntonFontFamily,
-                    fontWeight = FontWeight.Bold,
+                    fontFamily = when {
+                      isP3 -> CosmeticaFontFamily
+                      isP4 -> PlayfairFontFamily
+                      else -> LibreFranklinFontFamily
+                    },
+                    fontWeight = if (isP5) FontWeight.Black else FontWeight.Bold,
                     fontSize = if (isP4) 17.sp else 18.sp,
                     letterSpacing = if (isP4) 0.sp else 0.5.sp,
                     color = primaryTextColor
@@ -240,7 +247,12 @@ fun ArcanaCompendiumScreen(
                 Text(
                   text = "$claimedMajorCount / 22 ARCANA BONDED",
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
+                    fontFamily = when {
+                      isP3 -> CosmeticaFontFamily
+                      isP5 -> LibreFranklinFontFamily
+                      else -> AntonFontFamily
+                    },
+                    fontWeight = FontWeight.Bold,
                     fontSize = 11.5.sp,
                     letterSpacing = 0.6.sp,
                     color = if (isP3) Color(0xFF002244) else Color.White
@@ -264,7 +276,12 @@ fun ArcanaCompendiumScreen(
                 Text(
                   text = if (allowDuplicateArcana) "DUPLICATES: ON" else "TRUE PERSONA (1 PER ARCANA)",
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
+                    fontFamily = when {
+                      isP3 -> CosmeticaFontFamily
+                      isP5 -> LibreFranklinFontFamily
+                      else -> AntonFontFamily
+                    },
+                    fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
                     letterSpacing = 0.5.sp,
                     color = if (allowDuplicateArcana) Color(0xFFFFD600) else Color.White
@@ -361,7 +378,12 @@ fun ArcanaCompendiumScreen(
                   Text(
                     text = filter.label.uppercase(),
                     style = TextStyle(
-                      fontFamily = AntonFontFamily,
+                      fontFamily = when {
+                        isP3 -> CosmeticaFontFamily
+                        isP5 -> LibreFranklinFontFamily
+                        else -> AntonFontFamily
+                      },
+                      fontWeight = FontWeight.Bold,
                       fontSize = 13.sp,
                       letterSpacing = 0.6.sp,
                       color = pillText
@@ -549,7 +571,12 @@ private fun ArcanaCompendiumCard(
           Text(
             text = badgeText,
             style = TextStyle(
-              fontFamily = AntonFontFamily,
+              fontFamily = when {
+                isP3 -> CosmeticaFontFamily
+                isP5 -> LibreFranklinFontFamily
+                else -> AntonFontFamily
+              },
+              fontWeight = FontWeight.Bold,
               fontSize = 11.sp,
               color = if (isP3) Color(0xFF002244) else Color.White
             )
@@ -566,8 +593,12 @@ private fun ArcanaCompendiumCard(
       Text(
         text = entry.displayTitle,
         style = TextStyle(
-          fontFamily = if (isP4) PlayfairFontFamily else AntonFontFamily,
-          fontWeight = FontWeight.Bold,
+          fontFamily = when {
+            isP3 -> CosmeticaFontFamily
+            isP4 -> PlayfairFontFamily
+            else -> LibreFranklinFontFamily
+          },
+          fontWeight = if (isP5) FontWeight.Black else FontWeight.Bold,
           fontStyle = if (isP5) FontStyle.Italic else FontStyle.Normal,
           fontSize = if (isP4) 19.sp else 20.sp,
           letterSpacing = if (isP4) 0.sp else 0.4.sp,
@@ -699,8 +730,12 @@ private fun ArcanaCompendiumDetailDialog(
         Text(
           text = entry.displayTitle,
           style = TextStyle(
-            fontFamily = if (isP4) PlayfairFontFamily else AntonFontFamily,
-            fontWeight = FontWeight.Bold,
+            fontFamily = when {
+              isP3 -> CosmeticaFontFamily
+              isP4 -> PlayfairFontFamily
+              else -> LibreFranklinFontFamily
+            },
+            fontWeight = if (isP5) FontWeight.Black else FontWeight.Bold,
             fontStyle = if (isP5) FontStyle.Italic else FontStyle.Normal,
             fontSize = 23.sp,
             color = if (isP5) Color(0xFFFFE600) else palette.textMain

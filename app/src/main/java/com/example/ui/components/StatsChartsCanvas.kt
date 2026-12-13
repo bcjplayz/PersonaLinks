@@ -57,6 +57,8 @@ import com.example.model.SocialStat
 import com.example.model.SocialStatsCatalog
 import com.example.model.StatPulseEffect
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P4Ink
 import com.example.ui.theme.P5Accent
@@ -1069,7 +1071,7 @@ private fun DrawScope.drawPersona5StatsChart(
     }
   }
 
-  // 6. P5 Ransom-Note Cutout Labels + Gold Rank Square + Crisp White Stage Title
+  // 6. Clean P5 Libre Franklin Labels + Gold Rank Square + Crisp Arsenal Stage Title
   defs.forEachIndexed { i, def ->
     val rank = (statsMap[def.name]?.rankInt ?: 1).coerceIn(1, 5)
     val stageTitle = def.titles.getOrElse(rank - 1) { "" }
@@ -1084,19 +1086,21 @@ private fun DrawScope.drawPersona5StatsChart(
 
     val tilt = when (i) {
       0 -> -2f
-      1 -> 3f
-      2 -> 2f
-      3 -> -3f
-      else -> -2f
+      1 -> 2f
+      2 -> 1.5f
+      3 -> -2f
+      else -> -1.5f
     }
 
-    rotate(degrees = tilt + (slowSpin * 0f), pivot = Offset(lx, ly)) {
+    rotate(degrees = tilt, pivot = Offset(lx, ly)) {
       val nameRes = textMeasurer.measure(
-        text = def.name,
+        text = def.name.uppercase(),
         style = TextStyle(
-          fontFamily = AntonFontFamily,
-          fontSize = (13.5f * (density / density)).sp,
-          letterSpacing = 0.5.sp,
+          fontFamily = LibreFranklinFontFamily,
+          fontWeight = FontWeight.Black,
+          fontStyle = FontStyle.Italic,
+          fontSize = 12.sp,
+          letterSpacing = 0.4.sp,
           color = Color.Black
         ),
         maxLines = 1
@@ -1104,8 +1108,10 @@ private fun DrawScope.drawPersona5StatsChart(
       val rankRes = textMeasurer.measure(
         text = "$rank",
         style = TextStyle(
-          fontFamily = AntonFontFamily,
-          fontSize = 13.5.sp,
+          fontFamily = LibreFranklinFontFamily,
+          fontWeight = FontWeight.Black,
+          fontStyle = FontStyle.Italic,
+          fontSize = 12.5.sp,
           color = Color(0xFFFFD600)
         ),
         maxLines = 1
@@ -1120,7 +1126,6 @@ private fun DrawScope.drawPersona5StatsChart(
       val startX = lx - totalW / 2f
       val topY = ly - boxH * 0.72f
 
-      // Bright gold ransom cutout box behind stat name
       drawRect(
         color = Color(0xFFFFC800),
         topLeft = Offset(startX, topY),
@@ -1134,7 +1139,6 @@ private fun DrawScope.drawPersona5StatsChart(
       )
       drawText(nameRes, topLeft = Offset(startX + padX, topY + padY))
 
-      // Contrasting black square box with gold rank number
       val rx = startX + boxW + 3.dp.toPx()
       drawRect(
         color = Color.Black,
@@ -1155,12 +1159,11 @@ private fun DrawScope.drawPersona5StatsChart(
         )
       )
 
-      // Crisp white stage title centered underneath
       val stageRes = textMeasurer.measure(
         text = stageTitle,
         style = TextStyle(
-          fontFamily = PlusJakartaFontFamily,
-          fontWeight = FontWeight.ExtraBold,
+          fontFamily = ArsenalFontFamily,
+          fontWeight = FontWeight.Bold,
           fontSize = 11.5.sp,
           color = Color.White,
           shadow = Shadow(color = Color.Black, offset = Offset(2f, 2f), blurRadius = 3f)

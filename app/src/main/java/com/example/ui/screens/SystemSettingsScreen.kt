@@ -47,6 +47,7 @@ import com.example.ui.components.PersonaCtaButton
 import com.example.ui.components.PersonaSectionHeader
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
@@ -86,8 +87,11 @@ fun SystemSettingsScreen(
   onPreviewDarkHour: () -> Unit,
   onPreviewDayTransition: () -> Unit,
   onPreviewTimeTransition: () -> Unit,
+  onPreviewRankUpSplash: () -> Unit,
   onPreviewContractAwakening: () -> Unit,
   onPreviewStatPulse: () -> Unit,
+  onDrawVelvetFortune: () -> Unit,
+  onTriggerNoteShower: () -> Unit,
   onResetDailyLocks: () -> Unit,
   onForceCalendarSync: () -> Unit,
   onLoadAudioClick: () -> Unit,
@@ -161,7 +165,12 @@ fun SystemSettingsScreen(
           Text(
             text = "THE TRUE PERSONA EXPERIENCE",
             style = TextStyle(
-              fontFamily = AntonFontFamily,
+              fontFamily = when (activeTheme) {
+                PersonaThemeMode.P3 -> CosmeticaFontFamily
+                PersonaThemeMode.P5 -> LibreFranklinFontFamily
+                PersonaThemeMode.P4 -> AntonFontFamily
+              },
+              fontWeight = FontWeight.Black,
               fontSize = 13.sp,
               letterSpacing = 0.7.sp,
               color = if (!allowDuplicateArcana) palette.textMain else palette.textMuted
@@ -195,7 +204,12 @@ fun SystemSettingsScreen(
           Text(
             text = "AFTER SCHOOL START TIME",
             style = TextStyle(
-              fontFamily = AntonFontFamily,
+              fontFamily = when (activeTheme) {
+                PersonaThemeMode.P3 -> CosmeticaFontFamily
+                PersonaThemeMode.P5 -> LibreFranklinFontFamily
+                PersonaThemeMode.P4 -> AntonFontFamily
+              },
+              fontWeight = FontWeight.Black,
               fontSize = 13.sp,
               letterSpacing = 0.7.sp,
               color = palette.textMain
@@ -429,11 +443,24 @@ fun SystemSettingsScreen(
           )
 
           if (developerSettingsEnabled) {
+            val sectionLabelFont = when (activeTheme) {
+              PersonaThemeMode.P3 -> CosmeticaFontFamily
+              PersonaThemeMode.P5 -> LibreFranklinFontFamily
+              PersonaThemeMode.P4 -> AntonFontFamily
+            }
+            val isMidnightSimulated = simulatedHourOverride == 0
+            val toggleDarkHourLabel = when {
+              isMidnightSimulated && activeTheme == PersonaThemeMode.P3 -> "EXIT DARK HOUR TEST"
+              isMidnightSimulated -> "EXIT MIDNIGHT CH. TEST"
+              activeTheme == PersonaThemeMode.P3 -> "TEST DARK HOUR"
+              else -> "TEST MIDNIGHT CH."
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-              text = "ANIMATION & SEQUENCE TESTS",
+              text = "DIRECT SCREEN & ANIMATION TESTS",
               style = TextStyle(
-                fontFamily = if (activeTheme == PersonaThemeMode.P5) LibreFranklinFontFamily else AntonFontFamily,
+                fontFamily = sectionLabelFont,
                 fontWeight = FontWeight.Black,
                 fontSize = 12.5.sp,
                 letterSpacing = 0.6.sp,
@@ -446,19 +473,19 @@ fun SystemSettingsScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
               PersonaCtaButton(
-                text = "TEST DARK HOUR",
+                text = toggleDarkHourLabel,
+                onClick = { onSelectSimulatedHour(if (isMidnightSimulated) -1 else 0) },
+                backgroundColor = if (isMidnightSimulated) palette.accentMain else Color(0xFF0A4D18),
+                contentColor = if (isMidnightSimulated) palette.onAccent else Color(0xFF56FF7A),
+                testTag = "btn_test_dark_hour_mode",
+                modifier = Modifier.weight(1f)
+              )
+              PersonaCtaButton(
+                text = "DARK HOUR ANIMATION",
                 onClick = onPreviewDarkHour,
                 backgroundColor = Color(0xFF0A4D18),
                 contentColor = Color(0xFF56FF7A),
                 testTag = "btn_test_dark_hour",
-                modifier = Modifier.weight(1f)
-              )
-              PersonaCtaButton(
-                text = "TEST DAY SCREEN",
-                onClick = onPreviewDayTransition,
-                backgroundColor = Color(0xFF0047A8),
-                contentColor = Color.White,
-                testTag = "btn_test_day_transition",
                 modifier = Modifier.weight(1f)
               )
             }
@@ -468,11 +495,33 @@ fun SystemSettingsScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
               PersonaCtaButton(
-                text = "TEST TIME SLASH",
+                text = "PASSING DAY ANIMATION",
+                onClick = onPreviewDayTransition,
+                backgroundColor = Color(0xFF0047A8),
+                contentColor = Color.White,
+                testTag = "btn_test_day_transition",
+                modifier = Modifier.weight(1f)
+              )
+              PersonaCtaButton(
+                text = "TEST TIME TRANSITION",
                 onClick = onPreviewTimeTransition,
                 backgroundColor = palette.cardBackground,
                 contentColor = palette.textMain,
                 testTag = "btn_test_time_slash",
+                modifier = Modifier.weight(1f)
+              )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              PersonaCtaButton(
+                text = "TEST RANK-UP SPLASH",
+                onClick = onPreviewRankUpSplash,
+                backgroundColor = palette.cardBackground,
+                contentColor = palette.textMain,
+                testTag = "btn_test_rank_up",
                 modifier = Modifier.weight(1f)
               )
               PersonaCtaButton(
@@ -484,12 +533,46 @@ fun SystemSettingsScreen(
                 modifier = Modifier.weight(1f)
               )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+              text = "VELVET FUN EXTRAS",
+              style = TextStyle(
+                fontFamily = sectionLabelFont,
+                fontWeight = FontWeight.Black,
+                fontSize = 12.5.sp,
+                letterSpacing = 0.6.sp,
+                color = palette.textMain
+              )
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              PersonaCtaButton(
+                text = "DRAW VELVET FORTUNE",
+                onClick = onDrawVelvetFortune,
+                backgroundColor = palette.accentMain,
+                contentColor = palette.onAccent,
+                testTag = "btn_dev_velvet_fortune",
+                modifier = Modifier.weight(1f)
+              )
+              PersonaCtaButton(
+                text = "NOTE BURST SHOWER",
+                onClick = onTriggerNoteShower,
+                backgroundColor = palette.cardBackground,
+                contentColor = palette.textMain,
+                testTag = "btn_dev_note_shower",
+                modifier = Modifier.weight(1f)
+              )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             PersonaCtaButton(
-              text = "TEST STAT PULSE (+3)",
+              text = "STAT PULSE (+3)",
               onClick = onPreviewStatPulse,
-              backgroundColor = palette.accentMain,
-              contentColor = palette.onAccent,
+              backgroundColor = palette.cardBackground,
+              contentColor = palette.textMain,
               testTag = "btn_test_stat_pulse"
             )
 
@@ -497,7 +580,7 @@ fun SystemSettingsScreen(
             Text(
               text = "TIME OF DAY SIMULATION",
               style = TextStyle(
-                fontFamily = if (activeTheme == PersonaThemeMode.P5) LibreFranklinFontFamily else AntonFontFamily,
+                fontFamily = sectionLabelFont,
                 fontWeight = FontWeight.Black,
                 fontSize = 12.5.sp,
                 letterSpacing = 0.6.sp,
@@ -546,7 +629,7 @@ fun SystemSettingsScreen(
                   Text(
                     text = label,
                     style = TextStyle(
-                      fontFamily = PlusJakartaFontFamily,
+                      fontFamily = if (activeTheme == PersonaThemeMode.P3) CosmeticaFontFamily else PlusJakartaFontFamily,
                       fontWeight = FontWeight.ExtraBold,
                       fontSize = 11.sp,
                       color = if (selected) palette.onAccent else palette.textMain
@@ -716,6 +799,11 @@ private fun SystemCardSection(
   content: @Composable () -> Unit
 ) {
   val palette = LocalPersonaPalette.current
+  val headerFont = when (palette.mode) {
+    PersonaThemeMode.P3 -> CosmeticaFontFamily
+    PersonaThemeMode.P5 -> LibreFranklinFontFamily
+    PersonaThemeMode.P4 -> AntonFontFamily
+  }
   Column(
     modifier = Modifier
       .fillMaxWidth()
@@ -727,7 +815,8 @@ private fun SystemCardSection(
     Text(
       text = title,
       style = TextStyle(
-        fontFamily = AntonFontFamily,
+        fontFamily = headerFont,
+        fontWeight = FontWeight.Black,
         fontSize = 18.sp,
         letterSpacing = 0.6.sp,
         color = palette.accentMain

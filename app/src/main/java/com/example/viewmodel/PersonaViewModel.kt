@@ -53,7 +53,15 @@ data class RankUpCelebration(
   val arcana: String,
   val role: String,
   val name: String,
-  val isInitialCreation: Boolean = false
+  val isInitialCreation: Boolean = false,
+  val isPreviewOnly: Boolean = false
+)
+
+data class VelvetFortuneResult(
+  val arcanaKey: String,
+  val displayTitle: String,
+  val fortuneText: String,
+  val luckyStat: String
 )
 
 data class ContractCeremonyState(
@@ -162,6 +170,9 @@ class PersonaViewModel(
 
   private val _calendarModalVisible = MutableStateFlow(false)
   val calendarModalVisible: StateFlow<Boolean> = _calendarModalVisible.asStateFlow()
+
+  private val _velvetFortune = MutableStateFlow<VelvetFortuneResult?>(null)
+  val velvetFortune: StateFlow<VelvetFortuneResult?> = _velvetFortune.asStateFlow()
 
   private val _calendarSnapshot = MutableStateFlow(
     CalendarReminderSnapshot(
@@ -587,6 +598,11 @@ class PersonaViewModel(
   fun dismissRankUpSplash() {
     val celebration = _rankUpCelebration.value ?: return
     _rankUpCelebration.value = null
+    if (celebration.isPreviewOnly) {
+      soundEngine.stopRankUp(enteringMaxCeremony = false)
+      soundEngine.playUiPress()
+      return
+    }
     val enteringMax = celebration.newRank >= 10
     soundEngine.stopRankUp(enteringMaxCeremony = enteringMax)
     soundEngine.playUiPress()
@@ -947,6 +963,56 @@ class PersonaViewModel(
     )
     soundEngine.playStatTrain(leveledUp = true, isNowMax = false)
     showToast("STAT PULSE PREVIEW (+3)")
+  }
+
+  fun previewRankUpSplash(rank: Int = 9) {
+    val cleanRank = rank.coerceIn(2, 10)
+    soundEngine.startRankUp(cleanRank)
+    _rankUpCelebration.value = RankUpCelebration(
+      linkId = "preview",
+      newRank = cleanRank,
+      arcana = "Fool",
+      role = "Velvet Visitor",
+      name = "Protagonist",
+      isInitialCreation = false,
+      isPreviewOnly = true
+    )
+  }
+
+  fun drawVelvetFortune() {
+    val catalogEntries = com.example.model.ArcanaCompendiumCatalog.entries
+    val picked = catalogEntries.random()
+    val stats = SocialStatsCatalog.definitionsFor(themeMode.value).map { it.name }
+    val luckyStat = stats.randomOrNull() ?: "Charm"
+    val themePhrase = picked.themes.take(2).joinToString(" & ").lowercase()
+    val fortuneText = when (picked.arcanaKey) {
+      "Fool" -> "Every detour opens a new door today. Trust your curiosity and follow an unexpected invitation."
+      "Magician" -> "Spark turns into craft when you take the first step—stop doubting and start creating."
+      "Priestess" -> "Quiet intuition cuts through the noise. Listen carefully before speaking your mind."
+      "Empress" -> "Warmth shared freely returns twofold. Make time for both someone dear and yourself."
+      "Emperor" -> "Steady resolve sets the pace for everyone around you. Own the call you know is right."
+      "Lovers" -> "Sincere honesty deepens the bond closest to you. Choose what genuinely resonates."
+      "Star" -> "Even a distant goal burns brighter tonight. Keep your eyes fixed on what inspires you."
+      "Sun" -> "Unfiltered optimism clears heavy clouds—step out and bring someone along for the ride."
+      else -> "Today leans toward $themePhrase. Lean into your $luckyStat and an ordinary moment will turn memorable."
+    }
+    soundEngine.playSfx(com.example.audio.SfxId.CARD, 0.9f)
+    _velvetFortune.value = VelvetFortuneResult(
+      arcanaKey = picked.arcanaKey,
+      displayTitle = picked.displayTitle,
+      fortuneText = fortuneText,
+      luckyStat = luckyStat
+    )
+  }
+
+  fun dismissVelvetFortune() {
+    _velvetFortune.value = null
+    soundEngine.playUiBack()
+  }
+
+  fun playNoteShowerSfx() {
+    soundEngine.playStatTrain(leveledUp = true, isNowMax = true)
+    showToast("NOTE BURST SHOWER ♪♫♬")
   }
 
   fun openCalendarModal() {

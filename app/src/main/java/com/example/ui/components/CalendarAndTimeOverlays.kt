@@ -13,17 +13,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -52,8 +51,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,9 +69,9 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
@@ -87,9 +88,10 @@ import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.PersonaThemeMode
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
-import com.example.ui.theme.P3Accent
 import com.example.ui.theme.PlusJakartaFontFamily
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -141,13 +143,56 @@ fun DarkHourTransitionOverlay(
 
   val p = timeline.value
   val textMeasurer = rememberTextMeasurer()
-  val density = LocalDensity.current.density
 
-  // Key phases matching Image 3 (6HK5TM_ddb6b2c6.gif):
-  // 0.00..0.42: floating 11:59/23:59 digital clocks + central Roman clock ticking rapidly to XII
-  // 0.42..0.66: midnight strike (00:00:00), emerald shockwave, shattering shards & drifting clocks
-  // 0.66..0.88: Dark Hour emerald glow & title emblem
-  // 0.88..1.00: clean fade out
+  // Pre-measure cardinal Roman numerals & floating clock layouts outside Canvas.onDraw
+  // so frame animation causes zero glyph layout allocations.
+  val cardinalRomanLayouts = remember(textMeasurer) {
+    mapOf(
+      0 to "XII",
+      3 to "III",
+      6 to "VI",
+      9 to "IX"
+    ).mapValues { (_, numeral) ->
+      textMeasurer.measure(
+        text = numeral,
+        style = TextStyle(
+          fontFamily = CosmeticaFontFamily,
+          fontWeight = FontWeight.Bold,
+          fontSize = 13.sp,
+          color = Color.White
+        ),
+        maxLines = 1
+      )
+    }
+  }
+
+  val floatingClockLayouts = remember(textMeasurer) {
+    val map = mutableMapOf<Pair<Int, String>, TextLayoutResult>()
+    FLOATING_DARK_HOUR_CLOCKS.forEachIndexed { idx, spec ->
+      val style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontStyle = FontStyle.Italic,
+        fontSize = (24f * spec.scale).sp,
+        letterSpacing = 1.6.sp,
+        color = Color.White
+      )
+      val texts = buildList {
+        add(spec.preStrikeText)
+        add(spec.strikeText)
+        if (spec.preStrikeText.contains(".56")) {
+          add("11:59.57")
+          add("11:59.58")
+          add("11:59.59")
+        }
+      }.distinct()
+      texts.forEach { label ->
+        map[idx to label] = textMeasurer.measure(text = label, style = style, maxLines = 1)
+      }
+    }
+    map
+  }
+
   val globalAlpha = when {
     p < 0.06f -> (p / 0.06f)
     p > 0.88f -> ((1f - p) / 0.12f).coerceIn(0f, 1f)
@@ -241,7 +286,6 @@ fun DarkHourTransitionOverlay(
       )
 
       // 12 hour ticks + cardinal Roman numerals (XII, III, VI, IX)
-      val romans = listOf("XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI")
       for (i in 0 until 12) {
         val angleRad = (-90f + i * 30f) * PI.toFloat() / 180f
         val shatterOffset = if (strikeProgress > 0f) {
@@ -267,18 +311,12 @@ fun DarkHourTransitionOverlay(
           strokeWidth = if (i % 3 == 0) 2.5.dp.toPx() else 1.2.dp.toPx()
         )
 
-        if (i % 3 == 0) {
-          val labelLayout = textMeasurer.measure(
-            text = romans[i],
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontSize = 13.sp,
-              color = ringColor.copy(alpha = dialAlpha * 0.78f)
-            )
-          )
+        val labelLayout = cardinalRomanLayouts[i]
+        if (labelLayout != null) {
           val numDist = rDial * 0.68f
           drawText(
             textLayoutResult = labelLayout,
+            color = ringColor.copy(alpha = dialAlpha * 0.78f),
             topLeft = Offset(
               x = center.x + shatterOffset.x + cos(angleRad) * numDist - labelLayout.size.width / 2f,
               y = center.y + shatterOffset.y + sin(angleRad) * numDist - labelLayout.size.height / 2f
@@ -319,7 +357,7 @@ fun DarkHourTransitionOverlay(
         cap = StrokeCap.Round
       )
 
-      // Scattered tilted floating 7-segment digital clocks (matching Image 3)
+      // Scattered tilted floating digital clocks
       FLOATING_DARK_HOUR_CLOCKS.forEachIndexed { idx, spec ->
         val appearStart = idx * 0.032f
         val localIn = ((p - appearStart) / 0.14f).coerceIn(0f, 1f)
@@ -335,30 +373,20 @@ fun DarkHourTransitionOverlay(
             spec.preStrikeText
           }
 
+          val layout = floatingClockLayouts[idx to liveText] ?: return@forEachIndexed
           val cx = w * spec.xFraction + spec.driftXDir * strikeProgress * 64.dp.toPx()
           val cy = h * spec.yFraction + spec.driftYDir * strikeProgress * 56.dp.toPx()
-          val fontSize = (24f * spec.scale).sp
           val color = if (afterStrike) Color(0xFF9EFFB4) else Color.White
 
-          val layout = textMeasurer.measure(
-            text = liveText,
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = fontSize,
-              letterSpacing = 1.6.sp,
+          rotate(degrees = spec.tiltDeg + spec.driftXDir * strikeProgress * 16f, pivot = Offset(cx, cy)) {
+            drawText(
+              textLayoutResult = layout,
               color = color.copy(alpha = clockAlpha),
               shadow = Shadow(
                 color = if (afterStrike) Color(0xFF00FF44).copy(alpha = clockAlpha * 0.65f) else Color.White.copy(alpha = clockAlpha * 0.35f),
                 offset = Offset.Zero,
                 blurRadius = 10f
-              )
-            ),
-            maxLines = 1
-          )
-          rotate(degrees = spec.tiltDeg + spec.driftXDir * strikeProgress * 16f, pivot = Offset(cx, cy)) {
-            drawText(
-              textLayoutResult = layout,
+              ),
               topLeft = Offset(cx - layout.size.width / 2f, cy - layout.size.height / 2f)
             )
           }
@@ -382,8 +410,8 @@ fun DarkHourTransitionOverlay(
         Text(
           text = "00:00:00",
           style = TextStyle(
-            fontFamily = PlusJakartaFontFamily,
-            fontWeight = FontWeight.ExtraBold,
+            fontFamily = CosmeticaFontFamily,
+            fontWeight = FontWeight.Bold,
             fontSize = 15.sp,
             letterSpacing = 4.sp,
             color = Color(0xFFB5FFCA)
@@ -393,9 +421,10 @@ fun DarkHourTransitionOverlay(
         Text(
           text = "DARK HOUR",
           style = TextStyle(
-            fontFamily = AntonFontFamily,
+            fontFamily = CosmeticaFontFamily,
+            fontWeight = FontWeight.Black,
             fontStyle = FontStyle.Italic,
-            fontSize = 54.sp,
+            fontSize = 48.sp,
             letterSpacing = 2.sp,
             color = Color(0xFF56FF7A),
             shadow = Shadow(
@@ -410,7 +439,7 @@ fun DarkHourTransitionOverlay(
         Text(
           text = "THE HIDDEN HOUR BETWEEN DAYS",
           style = TextStyle(
-            fontFamily = PlusJakartaFontFamily,
+            fontFamily = CosmeticaFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
             letterSpacing = 2.2.sp,
@@ -423,6 +452,15 @@ fun DarkHourTransitionOverlay(
   }
 }
 
+private data class DayRailEntry(
+  val offsetDays: Int,
+  val dowInt: Int,
+  val isTargetToday: Boolean,
+  val isDayFullMoon: Boolean,
+  val numLayout: TextLayoutResult,
+  val dowLayout: TextLayoutResult
+)
+
 @Composable
 fun DayTransitionOverlay(
   date: Date?,
@@ -432,8 +470,9 @@ fun DayTransitionOverlay(
 
   BackHandler(enabled = true) { onDismiss() }
 
-  val timeline = remember(date) { Animatable(0f) }
-  LaunchedEffect(date) {
+  val targetDateKey = remember(date.time) { LunarClockHelper.dateKeyFor(date) }
+  val timeline = remember(targetDateKey) { Animatable(0f) }
+  LaunchedEffect(targetDateKey) {
     timeline.snapTo(0f)
     timeline.animateTo(
       targetValue = 1f,
@@ -443,8 +482,6 @@ fun DayTransitionOverlay(
 
   val p = timeline.value
   val slideEase = remember { CubicBezierEasing(0.16f, 1f, 0.3f, 1f) }
-  // First 0.20s reveals canvas, 0.20..1.15s slides yesterday -> today smoothly into target spot,
-  // 1.15..2.85s pulses concentric cyan target rings, 2.85..3.25s fades out.
   val railSlide = slideEase.transform(((p - 0.08f) / 0.36f).coerceIn(0f, 1f))
   val ringPulse = ((p - 0.36f) / 0.45f).coerceIn(0f, 1f)
   val overallAlpha = when {
@@ -453,26 +490,168 @@ fun DayTransitionOverlay(
     else -> 1f
   }
 
-  val targetCal = remember(date) {
-    Calendar.getInstance().apply {
+  val textMeasurer = rememberTextMeasurer()
+
+  val targetMoon = remember(targetDateKey) {
+    val targetCal = Calendar.getInstance().apply {
       time = date
       set(Calendar.HOUR_OF_DAY, 12)
       set(Calendar.MINUTE, 0)
       set(Calendar.SECOND, 0)
       set(Calendar.MILLISECOND, 0)
     }
+    LunarClockHelper.getMoonPhase(targetCal.time)
   }
-  val yearText = remember(date) { targetCal.get(Calendar.YEAR).toString() }
-  val monthNumText = remember(date) { (targetCal.get(Calendar.MONTH) + 1).toString() }
-  val monthNameText = remember(date) {
-    SimpleDateFormat("MMMM", Locale.US).format(targetCal.time)
-  }
-  val targetMoon = remember(date) { LunarClockHelper.getMoonPhase(targetCal.time) }
   val isTargetFullMoon = targetMoon.daysUntilFullMoon == 0
 
-  val textMeasurer = rememberTextMeasurer()
+  val precomputedHud = remember(targetDateKey, textMeasurer) {
+    val targetCal = Calendar.getInstance().apply {
+      time = date
+      set(Calendar.HOUR_OF_DAY, 12)
+      set(Calendar.MINUTE, 0)
+      set(Calendar.SECOND, 0)
+      set(Calendar.MILLISECOND, 0)
+    }
+    val yearText = targetCal.get(Calendar.YEAR).toString()
+    val monthNumText = (targetCal.get(Calendar.MONTH) + 1).toString()
+    val monthNameText = SimpleDateFormat("MMMM", Locale.US).format(targetCal.time)
 
-  // Matches Image 4 (Persona_3_Reload_20240118175227_578137f4.jpg)
+    val moonHudTop = textMeasurer.measure(
+      text = if (isTargetFullMoon) "FULL" else "LIMIT",
+      style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
+        letterSpacing = 1.4.sp,
+        color = Color(0xFFFFEA38)
+      ),
+      maxLines = 1
+    )
+    val moonHudBottom = textMeasurer.measure(
+      text = if (isTargetFullMoon) "MOON" else "${targetMoon.daysUntilFullMoon}",
+      style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Black,
+        fontSize = if (isTargetFullMoon) 15.sp else 23.sp,
+        color = Color(0xFFFFEA38)
+      ),
+      maxLines = 1
+    )
+    val yearLayout = textMeasurer.measure(
+      text = yearText,
+      style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 20.sp,
+        color = Color.White
+      ),
+      maxLines = 1
+    )
+    val monthNameLayout = textMeasurer.measure(
+      text = monthNameText,
+      style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.sp,
+        color = Color.White.copy(alpha = 0.94f)
+      ),
+      maxLines = 1
+    )
+    val monthBigLayout = textMeasurer.measure(
+      text = monthNumText,
+      style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Black,
+        fontSize = 72.sp,
+        color = Color.White
+      ),
+      maxLines = 1
+    )
+    val fullTagLayout = textMeasurer.measure(
+      text = "FULL MOON",
+      style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Black,
+        fontSize = 8.5.sp,
+        letterSpacing = 0.8.sp,
+        color = Color(0xFFFFEA38)
+      ),
+      maxLines = 1
+    )
+    val hintLayout = textMeasurer.measure(
+      text = "TAP TO CONTINUE",
+      style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
+        letterSpacing = 1.6.sp,
+        color = Color.White.copy(alpha = 0.45f)
+      ),
+      maxLines = 1
+    )
+
+    val railDays = (-3..4).map { offsetDays ->
+      val dayCal = (targetCal.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_MONTH, offsetDays)
+      }
+      val dayNum = dayCal.get(Calendar.DAY_OF_MONTH).toString()
+      val dowInt = dayCal.get(Calendar.DAY_OF_WEEK)
+      val dowLabel = when (dowInt) {
+        Calendar.SUNDAY -> "SUN"
+        Calendar.MONDAY -> "MON"
+        Calendar.TUESDAY -> "TUE"
+        Calendar.WEDNESDAY -> "WED"
+        Calendar.THURSDAY -> "THU"
+        Calendar.FRIDAY -> "FRI"
+        else -> "SAT"
+      }
+      val isTargetToday = offsetDays == 0
+      val dayMoon = LunarClockHelper.getMoonPhase(dayCal.time)
+      val isDayFullMoon = dayMoon.daysUntilFullMoon == 0
+      val numLayout = textMeasurer.measure(
+        text = dayNum,
+        style = TextStyle(
+          fontFamily = CosmeticaFontFamily,
+          fontWeight = FontWeight.Black,
+          fontSize = if (isTargetToday) 32.sp else 29.sp,
+          color = if (isDayFullMoon) Color(0xFFFFEA38) else Color.White
+        ),
+        maxLines = 1
+      )
+      val dowLayout = textMeasurer.measure(
+        text = dowLabel,
+        style = TextStyle(
+          fontFamily = CosmeticaFontFamily,
+          fontWeight = FontWeight.Bold,
+          fontSize = 13.sp,
+          letterSpacing = 0.8.sp,
+          color = if (isDayFullMoon) Color(0xFFFFF39C) else Color.White
+        ),
+        maxLines = 1
+      )
+      DayRailEntry(
+        offsetDays = offsetDays,
+        dowInt = dowInt,
+        isTargetToday = isTargetToday,
+        isDayFullMoon = isDayFullMoon,
+        numLayout = numLayout,
+        dowLayout = dowLayout
+      )
+    }
+
+    listOf(moonHudTop, moonHudBottom, yearLayout, monthNameLayout, monthBigLayout, fullTagLayout, hintLayout) to railDays
+  }
+
+  val layouts = precomputedHud.first
+  val railDays = precomputedHud.second
+  val moonHudTop = layouts[0]
+  val moonHudBottom = layouts[1]
+  val yearLayout = layouts[2]
+  val monthNameLayout = layouts[3]
+  val monthBigLayout = layouts[4]
+  val fullTagLayout = layouts[5]
+  val hintLayout = layouts[6]
+
   Box(
     modifier = Modifier
       .fillMaxSize()
@@ -508,7 +687,7 @@ fun DayTransitionOverlay(
         )
       )
 
-      // Top-right P3R Lunar telemetry badge (Full Moon glow when target is Full Moon)
+      // Top-right P3R Lunar telemetry badge
       val hudMoonCenter = Offset(w - 38.dp.toPx(), 64.dp.toPx())
       if (isTargetFullMoon) {
         val glowR = 56.dp.toPx().coerceAtLeast(1f)
@@ -528,24 +707,6 @@ fun DayTransitionOverlay(
         cycleFraction = targetMoon.cycleFraction,
         isDarkHour = false
       )
-      val moonHudTop = textMeasurer.measure(
-        text = if (isTargetFullMoon) "FULL" else "LIMIT",
-        style = TextStyle(
-          fontFamily = PlusJakartaFontFamily,
-          fontWeight = FontWeight.ExtraBold,
-          fontSize = 10.sp,
-          letterSpacing = 1.4.sp,
-          color = Color(0xFFFFEA38)
-        )
-      )
-      val moonHudBottom = textMeasurer.measure(
-        text = if (isTargetFullMoon) "MOON" else "${targetMoon.daysUntilFullMoon}",
-        style = TextStyle(
-          fontFamily = AntonFontFamily,
-          fontSize = if (isTargetFullMoon) 15.sp else 23.sp,
-          color = Color(0xFFFFEA38)
-        )
-      )
       drawText(
         textLayoutResult = moonHudTop,
         topLeft = Offset(hudMoonCenter.x - 28.dp.toPx() - moonHudTop.size.width, hudMoonCenter.y - 17.dp.toPx())
@@ -556,34 +717,6 @@ fun DayTransitionOverlay(
       )
 
       // 3. Year, Month Name & Giant Month Numeral on the left inside the blue band
-      val yearLayout = textMeasurer.measure(
-        text = yearText,
-        style = TextStyle(
-          fontFamily = PlusJakartaFontFamily,
-          fontWeight = FontWeight.ExtraBold,
-          fontSize = 20.sp,
-          color = Color.White
-        )
-      )
-      val monthNameLayout = textMeasurer.measure(
-        text = monthNameText,
-        style = TextStyle(
-          fontFamily = PlusJakartaFontFamily,
-          fontWeight = FontWeight.Bold,
-          fontSize = 15.sp,
-          color = Color.White.copy(alpha = 0.94f)
-        )
-      )
-      val monthBigLayout = textMeasurer.measure(
-        text = monthNumText,
-        style = TextStyle(
-          fontFamily = PlusJakartaFontFamily,
-          fontWeight = FontWeight.Black,
-          fontSize = 72.sp,
-          color = Color.White
-        )
-      )
-
       val bandLeftCenterY = h * 0.315f
       drawText(
         textLayoutResult = yearLayout,
@@ -598,7 +731,7 @@ fun DayTransitionOverlay(
         topLeft = Offset(w * 0.25f, bandLeftCenterY - monthBigLayout.size.height * 0.52f)
       )
 
-      // 4. Concentric cyan/blue target rings around today's focal node in the blue band
+      // 4. Concentric cyan/blue target rings around today's focal node
       val targetFocus = Offset(w * 0.56f, h * 0.50f)
       val ringAlpha = (0.38f + 0.38f * railSlide)
       drawCircle(
@@ -626,7 +759,7 @@ fun DayTransitionOverlay(
         )
       }
 
-      // 5. Crisp diagonal white rail line from lower-left up through target node to upper-right
+      // 5. Crisp diagonal white rail line
       val railP1 = Offset(w * 0.14f, h * 0.88f)
       val railP2 = Offset(w * 1.04f, h * 0.14f)
       drawLine(
@@ -636,111 +769,58 @@ fun DayTransitionOverlay(
         strokeWidth = 2.6.dp.toPx()
       )
 
-      // Direction vector along the diagonal rail
       val dx = railP2.x - railP1.x
       val dy = railP2.y - railP1.y
       val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
       val ux = dx / len
       val uy = dy / len
-      // Perpendicular normal (pointing down-right for spheres, up-left for numbers)
       val nx = -uy
       val ny = ux
 
-      // Anchor point where offset=0 settles at targetFocus + normal * (-26.dp)
       val railAnchor = Offset(w * 0.60f, h * 0.505f)
       val spacing = (size.minDimension * 0.25f)
-      // Slide from yesterday (-1) to today (0)
       val animatedShift = (1f - railSlide) * 1.0f
 
-      for (offsetDays in -3..4) {
-        val dayCal = (targetCal.clone() as Calendar).apply {
-          add(Calendar.DAY_OF_MONTH, offsetDays)
-        }
-        val dayNum = dayCal.get(Calendar.DAY_OF_MONTH).toString()
-        val dowInt = dayCal.get(Calendar.DAY_OF_WEEK)
-        val dowLabel = when (dowInt) {
-          Calendar.SUNDAY -> "SUN"
-          Calendar.MONDAY -> "MON"
-          Calendar.TUESDAY -> "TUE"
-          Calendar.WEDNESDAY -> "WED"
-          Calendar.THURSDAY -> "THU"
-          Calendar.FRIDAY -> "FRI"
-          else -> "SAT"
-        }
-
-        val posAlong = (offsetDays + animatedShift) * spacing
+      railDays.forEach { entry ->
+        val posAlong = (entry.offsetDays + animatedShift) * spacing
         val basePos = Offset(railAnchor.x + ux * posAlong, railAnchor.y + uy * posAlong)
         val labelPos = Offset(basePos.x - nx * 28.dp.toPx(), basePos.y - ny * 28.dp.toPx())
         val spherePos = Offset(basePos.x + nx * 28.dp.toPx(), basePos.y + ny * 28.dp.toPx())
 
         if (labelPos.x in -120f..(w + 120f) && labelPos.y in -120f..(h + 120f)) {
-          val isTargetToday = offsetDays == 0
-          val dayMoon = LunarClockHelper.getMoonPhase(dayCal.time)
-          val isDayFullMoon = dayMoon.daysUntilFullMoon == 0
-          val numLayout = textMeasurer.measure(
-            text = dayNum,
-            style = TextStyle(
-              fontFamily = PlusJakartaFontFamily,
-              fontWeight = FontWeight.Black,
-              fontSize = if (isTargetToday) 32.sp else 29.sp,
-              color = if (isDayFullMoon) Color(0xFFFFEA38) else Color.White
-            )
-          )
-          val dowLayout = textMeasurer.measure(
-            text = dowLabel,
-            style = TextStyle(
-              fontFamily = PlusJakartaFontFamily,
-              fontWeight = FontWeight.ExtraBold,
-              fontSize = 13.sp,
-              letterSpacing = 0.8.sp,
-              color = if (isDayFullMoon) Color(0xFFFFF39C) else Color.White
-            )
-          )
-          val totalW = numLayout.size.width + 6.dp.toPx() + dowLayout.size.width
+          val totalW = entry.numLayout.size.width + 6.dp.toPx() + entry.dowLayout.size.width
           val startX = labelPos.x - totalW * 0.5f
-          val numTopY = labelPos.y - numLayout.size.height * 0.5f
-          val dowLeft = startX + numLayout.size.width + 6.dp.toPx()
-          val dowTopY = labelPos.y - dowLayout.size.height * 0.35f
+          val numTopY = labelPos.y - entry.numLayout.size.height * 0.5f
+          val dowLeft = startX + entry.numLayout.size.width + 6.dp.toPx()
+          val dowTopY = labelPos.y - entry.dowLayout.size.height * 0.35f
 
-          drawText(textLayoutResult = numLayout, topLeft = Offset(startX, numTopY))
-          drawText(textLayoutResult = dowLayout, topLeft = Offset(dowLeft, dowTopY))
+          drawText(textLayoutResult = entry.numLayout, topLeft = Offset(startX, numTopY))
+          drawText(textLayoutResult = entry.dowLayout, topLeft = Offset(dowLeft, dowTopY))
 
-          // Cyan underline for SAT, Crimson Red underline for SUN (just like Image 4!)
-          if (dowInt == Calendar.SATURDAY || dowInt == Calendar.SUNDAY) {
-            val barColor = if (dowInt == Calendar.SATURDAY) Color(0xFF33D6FF) else Color(0xFFE63B3B)
+          if (entry.dowInt == Calendar.SATURDAY || entry.dowInt == Calendar.SUNDAY) {
+            val barColor = if (entry.dowInt == Calendar.SATURDAY) Color(0xFF33D6FF) else Color(0xFFE63B3B)
             drawRect(
               color = barColor,
-              topLeft = Offset(dowLeft, dowTopY + dowLayout.size.height + 1.5.dp.toPx()),
-              size = Size(dowLayout.size.width.toFloat(), 3.dp.toPx())
+              topLeft = Offset(dowLeft, dowTopY + entry.dowLayout.size.height + 1.5.dp.toPx()),
+              size = Size(entry.dowLayout.size.width.toFloat(), 3.dp.toPx())
             )
           }
 
-          if (isDayFullMoon) {
-            val fullTagLayout = textMeasurer.measure(
-              text = "FULL MOON",
-              style = TextStyle(
-                fontFamily = PlusJakartaFontFamily,
-                fontWeight = FontWeight.Black,
-                fontSize = 8.5.sp,
-                letterSpacing = 0.8.sp,
-                color = Color(0xFFFFEA38)
-              )
-            )
+          if (entry.isDayFullMoon) {
             drawText(
               textLayoutResult = fullTagLayout,
               topLeft = Offset(startX, numTopY - fullTagLayout.size.height - 1.dp.toPx())
             )
           }
 
-          // Rail node spheres: Full Moon displays glowing golden Full Moon orb; Today displays cyan/white target orb
-          val sphereR = if (isDayFullMoon) 15.5.dp.toPx() else 14.dp.toPx()
+          val sphereR = if (entry.isDayFullMoon) 15.5.dp.toPx() else 14.dp.toPx()
           drawCircle(
             color = Color.Black.copy(alpha = 0.35f),
             radius = sphereR,
             center = Offset(spherePos.x - 2.dp.toPx(), spherePos.y + 3.dp.toPx())
           )
           when {
-            isDayFullMoon -> {
+            entry.isDayFullMoon -> {
               val fullGlowR = (sphereR * 2.2f).coerceAtLeast(1f)
               drawCircle(
                 brush = Brush.radialGradient(
@@ -757,7 +837,7 @@ fun DayTransitionOverlay(
                 cycleFraction = 0.5f,
                 isDarkHour = false
               )
-              if (isTargetToday) {
+              if (entry.isTargetToday) {
                 drawCircle(
                   color = Color(0xFF47CEFF),
                   radius = sphereR + 3.5.dp.toPx(),
@@ -766,7 +846,7 @@ fun DayTransitionOverlay(
                 )
               }
             }
-            isTargetToday -> {
+            entry.isTargetToday -> {
               drawCircle(
                 color = Color(0xFF47CEFF),
                 radius = sphereR * 0.86f,
@@ -786,7 +866,7 @@ fun DayTransitionOverlay(
             }
             else -> {
               drawCircle(
-                color = Color.White.copy(alpha = if (offsetDays < 0) 0.78f else 1f),
+                color = Color.White.copy(alpha = if (entry.offsetDays < 0) 0.78f else 1f),
                 radius = sphereR,
                 center = spherePos
               )
@@ -796,16 +876,6 @@ fun DayTransitionOverlay(
       }
 
       // 6. Subtle tap hint in bottom-right
-      val hintLayout = textMeasurer.measure(
-        text = "TAP TO CONTINUE",
-        style = TextStyle(
-          fontFamily = PlusJakartaFontFamily,
-          fontWeight = FontWeight.Bold,
-          fontSize = 10.sp,
-          letterSpacing = 1.6.sp,
-          color = Color.White.copy(alpha = 0.45f)
-        )
-      )
       drawText(
         textLayoutResult = hintLayout,
         topLeft = Offset(w - hintLayout.size.width - 18.dp.toPx(), h - 36.dp.toPx())
@@ -813,6 +883,13 @@ fun DayTransitionOverlay(
     }
   }
 }
+
+private data class CalendarDayCellData(
+  val dayNum: Int,
+  val date: Date,
+  val key: String,
+  val isFullMoon: Boolean
+)
 
 @Composable
 fun PersonaCalendarDialog(
@@ -827,13 +904,22 @@ fun PersonaCalendarDialog(
 ) {
   val palette = LocalPersonaPalette.current
   val isDarkHour = LocalIsDarkHour.current
+  val isP3 = palette.mode == PersonaThemeMode.P3
+  val isP5 = palette.mode == PersonaThemeMode.P5
 
-  val todayKey = remember(currentDate) { LunarClockHelper.dateKeyFor(currentDate) }
+  val displayFont = when {
+    isP3 -> CosmeticaFontFamily
+    isP5 -> LibreFranklinFontFamily
+    else -> AntonFontFamily
+  }
+
+  val todayKey = remember(currentDate.time) { LunarClockHelper.dateKeyFor(currentDate) }
   val todayCal = remember(todayKey) {
     Calendar.getInstance().apply { time = currentDate }
   }
   var displayedMonthOffset by remember { mutableIntStateOf(0) }
-  var selectedInspectDate by remember { mutableStateOf(currentDate) }
+  var selectedInspectMillis by rememberSaveable { mutableLongStateOf(currentDate.time) }
+  val selectedInspectDate = remember(selectedInspectMillis) { Date(selectedInspectMillis) }
   var newTargetTitle by remember { mutableStateOf("") }
 
   val displayedMonthCal = remember(todayKey, displayedMonthOffset) {
@@ -845,17 +931,43 @@ fun PersonaCalendarDialog(
   val monthTitle = remember(displayedMonthCal.timeInMillis) {
     SimpleDateFormat("MMMM yyyy", Locale.US).format(displayedMonthCal.time).uppercase()
   }
-  val daysInMonth = displayedMonthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
-  val firstDayOffset = displayedMonthCal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY // 0..6
+  val daysInMonth = remember(displayedMonthCal.timeInMillis) {
+    displayedMonthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+  }
+  val firstDayOffset = remember(displayedMonthCal.timeInMillis) {
+    displayedMonthCal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+  }
+  val monthCells = remember(displayedMonthCal.timeInMillis, daysInMonth) {
+    (1..daysInMonth).map { dayNum ->
+      val cellCal = (displayedMonthCal.clone() as Calendar).apply {
+        set(Calendar.DAY_OF_MONTH, dayNum)
+        set(Calendar.HOUR_OF_DAY, 12)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+      }
+      val cellDate = cellCal.time
+      val cellMoon = LunarClockHelper.getMoonPhase(cellDate)
+      CalendarDayCellData(
+        dayNum = dayNum,
+        date = cellDate,
+        key = LunarClockHelper.dateKeyFor(cellDate),
+        isFullMoon = cellMoon.daysUntilFullMoon == 0
+      )
+    }
+  }
 
-  val (currentPeriod, _, clockStr) = remember(currentDate, afterSchoolStartMinutes) {
+  val (currentPeriod, _, clockStr) = remember(currentDate.time, afterSchoolStartMinutes) {
     LunarClockHelper.currentPeriodAndClock(currentDate, afterSchoolStartMinutes)
   }
-  val inspectedMoon = remember(selectedInspectDate) {
+  val inspectedMoon = remember(selectedInspectMillis) {
     LunarClockHelper.getMoonPhase(selectedInspectDate)
   }
-  val inspectedTitle = remember(selectedInspectDate) {
+  val inspectedTitle = remember(selectedInspectMillis) {
     SimpleDateFormat("EEE, MMM d, yyyy", Locale.US).format(selectedInspectDate)
+  }
+  val selectedKey = remember(selectedInspectMillis) {
+    LunarClockHelper.dateKeyFor(selectedInspectDate)
   }
   val afterSchoolLabel = remember(afterSchoolStartMinutes) {
     LunarClockHelper.formatMinutesAsClock(afterSchoolStartMinutes)
@@ -864,7 +976,7 @@ fun PersonaCalendarDialog(
     LunarClockHelper.formatMinutesAsClock(afterSchoolStartMinutes - 1)
   }
 
-  val p3DialogAccent = if (palette.mode == PersonaThemeMode.P3 && isDarkHour) {
+  val p3DialogAccent = if (isP3 && isDarkHour) {
     Color(0xFF56FF7A)
   } else {
     palette.accentMain
@@ -881,39 +993,37 @@ fun PersonaCalendarDialog(
     PersonaThemeMode.P3 -> Color(0xFF9AC2EC)
   }
 
+  val scrollState = rememberScrollState()
+
   Dialog(
     onDismissRequest = onDismiss,
-    properties = DialogProperties(
-      usePlatformDefaultWidth = false,
-      decorFitsSystemWindows = false
-    )
+    properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {
-    Box(
+    BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
         .background(Color.Black.copy(alpha = 0.72f))
-        .statusBarsPadding()
-        .navigationBarsPadding()
-        .imePadding()
-        .padding(14.dp),
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onDismiss
+        )
+        .padding(horizontal = 14.dp, vertical = 20.dp),
       contentAlignment = Alignment.Center
     ) {
-      Box(
-        modifier = Modifier
-          .matchParentSize()
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onDismiss
-          )
-      )
+      val maxCardHeight = (maxHeight * 0.88f).coerceAtLeast(280.dp)
       Column(
         modifier = Modifier
           .fillMaxWidth()
           .widthIn(max = 520.dp)
+          .heightIn(max = maxCardHeight)
           .clip(RoundedCornerShape(6.dp))
           .background(cardBg)
           .border(2.dp, p3DialogAccent, RoundedCornerShape(6.dp))
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null
+          ) {}
           .padding(14.dp)
           .testTag("calendar_modal_root")
       ) {
@@ -925,7 +1035,8 @@ fun PersonaCalendarDialog(
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
           ) {
             P3RMoonPhaseBadge(
               cycleFraction = inspectedMoon.cycleFraction,
@@ -936,10 +1047,11 @@ fun PersonaCalendarDialog(
               Text(
                 text = "CALENDAR & LUNAR SCHEDULE",
                 style = TextStyle(
-                  fontFamily = AntonFontFamily,
-                  fontStyle = FontStyle.Italic,
-                  fontSize = 20.sp,
-                  letterSpacing = 0.8.sp,
+                  fontFamily = displayFont,
+                  fontWeight = FontWeight.Black,
+                  fontStyle = if (isP3 || isP5) FontStyle.Normal else FontStyle.Italic,
+                  fontSize = 18.sp,
+                  letterSpacing = 0.6.sp,
                   color = cardText
                 )
               )
@@ -974,7 +1086,7 @@ fun PersonaCalendarDialog(
           modifier = Modifier
             .fillMaxWidth()
             .weight(1f, fill = false)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
         ) {
         // Month switcher
         Row(
@@ -1000,13 +1112,13 @@ fun PersonaCalendarDialog(
             Text(
               text = monthTitle,
               style = TextStyle(
-                fontFamily = AntonFontFamily,
-                fontSize = 18.sp,
-                letterSpacing = 0.8.sp,
+                fontFamily = displayFont,
+                fontWeight = FontWeight.Black,
+                fontSize = 17.sp,
+                letterSpacing = 0.7.sp,
                 color = cardText
               )
             )
-            val selectedKey = LunarClockHelper.dateKeyFor(selectedInspectDate)
             if (displayedMonthOffset != 0 || selectedKey != todayKey) {
               Row(
                 modifier = Modifier
@@ -1014,7 +1126,7 @@ fun PersonaCalendarDialog(
                   .background(p3DialogAccent.copy(alpha = 0.18f))
                   .clickable(role = Role.Button) {
                     displayedMonthOffset = 0
-                    selectedInspectDate = todayCal.time
+                    selectedInspectMillis = currentDate.time
                   }
                   .padding(horizontal = 6.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1029,7 +1141,7 @@ fun PersonaCalendarDialog(
                 Text(
                   text = "TODAY",
                   style = TextStyle(
-                    fontFamily = PlusJakartaFontFamily,
+                    fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 9.5.sp,
                     color = p3DialogAccent
@@ -1066,7 +1178,7 @@ fun PersonaCalendarDialog(
             Text(
               text = label,
               style = TextStyle(
-                fontFamily = PlusJakartaFontFamily,
+                fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 10.sp,
                 color = labelColor
@@ -1080,7 +1192,6 @@ fun PersonaCalendarDialog(
         // Calendar grid (up to 6 rows of 7 cells)
         val totalSlots = firstDayOffset + daysInMonth
         val rowCount = (totalSlots + 6) / 7
-        val selectedKey = LunarClockHelper.dateKeyFor(selectedInspectDate)
         val fullMoonGold = Color(0xFFFFEA38)
 
         for (rowIdx in 0 until rowCount) {
@@ -1091,19 +1202,13 @@ fun PersonaCalendarDialog(
             for (colIdx in 0 until 7) {
               val cellIndex = rowIdx * 7 + colIdx
               val dayNum = cellIndex - firstDayOffset + 1
-              if (dayNum < 1 || dayNum > daysInMonth) {
+              val cellData = monthCells.getOrNull(dayNum - 1)
+              if (cellData == null) {
                 Spacer(modifier = Modifier.weight(1f).height(48.dp))
               } else {
-                val cellCal = (displayedMonthCal.clone() as Calendar).apply {
-                  set(Calendar.DAY_OF_MONTH, dayNum)
-                  set(Calendar.HOUR_OF_DAY, 12)
-                }
-                val cellDate = cellCal.time
-                val cellKey = LunarClockHelper.dateKeyFor(cellDate)
-                val isToday = cellKey == todayKey
-                val isSelected = cellKey == selectedKey
-                val cellMoon = LunarClockHelper.getMoonPhase(cellDate)
-                val isFullMoon = cellMoon.daysUntilFullMoon == 0
+                val isToday = cellData.key == todayKey
+                val isSelected = cellData.key == selectedKey
+                val isFullMoon = cellData.isFullMoon
 
                 val cellBg = when {
                   isSelected && isFullMoon -> fullMoonGold.copy(alpha = 0.34f)
@@ -1143,9 +1248,9 @@ fun PersonaCalendarDialog(
                       }
                     )
                     .clickable(role = Role.Button) {
-                      selectedInspectDate = cellDate
+                      selectedInspectMillis = cellData.date.time
                     }
-                    .testTag("calendar_day_$dayNum"),
+                    .testTag("calendar_day_${cellData.dayNum}"),
                   contentAlignment = Alignment.Center
                 ) {
                   if (isToday) {
@@ -1163,9 +1268,9 @@ fun PersonaCalendarDialog(
                     verticalArrangement = Arrangement.Center
                   ) {
                     Text(
-                      text = "$dayNum",
+                      text = "${cellData.dayNum}",
                       style = TextStyle(
-                        fontFamily = PlusJakartaFontFamily,
+                        fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
                         fontWeight = if (isToday || isSelected || isFullMoon) FontWeight.Black else FontWeight.SemiBold,
                         fontSize = 13.sp,
                         lineHeight = 14.sp,
@@ -1191,7 +1296,7 @@ fun PersonaCalendarDialog(
                         Text(
                           text = "FULL",
                           style = TextStyle(
-                            fontFamily = PlusJakartaFontFamily,
+                            fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
                             fontWeight = FontWeight.Black,
                             fontSize = 7.5.sp,
                             color = if (palette.mode == PersonaThemeMode.P4) Color(0xFF7A4B00) else fullMoonGold
@@ -1240,7 +1345,7 @@ fun PersonaCalendarDialog(
               Text(
                 text = inspectedTitle.uppercase(),
                 style = TextStyle(
-                  fontFamily = PlusJakartaFontFamily,
+                  fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
                   fontWeight = FontWeight.ExtraBold,
                   fontSize = 11.5.sp,
                   color = cardText
@@ -1249,7 +1354,7 @@ fun PersonaCalendarDialog(
               Text(
                 text = if (isInspectedFullMoon) "FULL MOON OPERATION WINDOW" else "${inspectedMoon.name} · Next Full Moon in ${inspectedMoon.daysUntilFullMoon}d",
                 style = TextStyle(
-                  fontFamily = PlusJakartaFontFamily,
+                  fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
                   fontWeight = FontWeight.Bold,
                   fontSize = 10.sp,
                   color = if (isInspectedFullMoon && palette.mode != PersonaThemeMode.P4) fullMoonGold else cardMuted
@@ -1267,7 +1372,8 @@ fun PersonaCalendarDialog(
             Text(
               text = if (isInspectedFullMoon) "FULL MOON" else "LIMIT ${inspectedMoon.daysUntilFullMoon}d",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = displayFont,
+                fontWeight = FontWeight.Black,
                 fontSize = 11.sp,
                 color = if (isInspectedFullMoon) Color.Black else p3DialogAccent
               )
@@ -1298,7 +1404,8 @@ fun PersonaCalendarDialog(
             Text(
               text = "UPCOMING COUNTDOWNS",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = displayFont,
+                fontWeight = FontWeight.Black,
                 fontSize = 14.sp,
                 letterSpacing = 0.6.sp,
                 color = p3DialogAccent
@@ -1456,7 +1563,8 @@ fun PersonaCalendarDialog(
                 Text(
                   text = if (rem.daysUntil == 0) "TODAY" else "${rem.daysUntil}d",
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
+                    fontFamily = displayFont,
+                    fontWeight = FontWeight.Black,
                     fontSize = 12.sp,
                     color = palette.onAccent
                   )
@@ -1488,7 +1596,8 @@ fun PersonaCalendarDialog(
         Text(
           text = "DAILY TIME PERIODS · NOW $clockStr ($activePeriodTitle)",
           style = TextStyle(
-            fontFamily = AntonFontFamily,
+            fontFamily = displayFont,
+            fontWeight = FontWeight.Black,
             fontSize = 13.sp,
             letterSpacing = 0.6.sp,
             color = p3DialogAccent

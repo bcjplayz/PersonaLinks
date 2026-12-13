@@ -26,7 +26,18 @@ val PlusJakartaFontFamily = FontFamily(
   Font(R.font.plus_jakarta_sans, FontWeight.Normal),
   Font(R.font.plus_jakarta_sans, FontWeight.Medium),
   Font(R.font.plus_jakarta_sans, FontWeight.Bold),
-  Font(R.font.plus_jakarta_sans, FontWeight.ExtraBold)
+  Font(R.font.plus_jakarta_sans, FontWeight.ExtraBold),
+  Font(R.font.plus_jakarta_sans, FontWeight.Black)
+)
+
+// Persona 3 Reload humanist sans-serif ("MG Open Cosmetica" / Optima style via Belleza)
+val CosmeticaFontFamily = FontFamily(
+  Font(R.font.belleza, FontWeight.Normal),
+  Font(R.font.belleza, FontWeight.Medium),
+  Font(R.font.belleza, FontWeight.SemiBold),
+  Font(R.font.belleza, FontWeight.Bold),
+  Font(R.font.belleza, FontWeight.ExtraBold),
+  Font(R.font.belleza, FontWeight.Black)
 )
 
 // Persona 5 Royal Regular Text (Optima-inspired free Google Font)
@@ -41,27 +52,6 @@ val LibreFranklinFontFamily = FontFamily(
   Font(R.font.libre_franklin, FontWeight.Bold),
   Font(R.font.libre_franklin, FontWeight.ExtraBold),
   Font(R.font.libre_franklin, FontWeight.Black)
-)
-
-// Persona 5 Royal Main Menu Ransom-Note Mix (Clarendon slab, Futura geometric, Cooper chunky, Times serif, Franklin)
-val ArvoFontFamily = FontFamily(
-  Font(R.font.arvo, FontWeight.Bold)
-)
-
-val JostFontFamily = FontFamily(
-  Font(R.font.jost, FontWeight.ExtraBold)
-)
-
-val TitanOneFontFamily = FontFamily(
-  Font(R.font.titan_one, FontWeight.Normal)
-)
-
-val P5RansomFontPool = listOf(
-  PlayfairFontFamily,
-  TitanOneFontFamily,
-  ArvoFontFamily,
-  JostFontFamily,
-  LibreFranklinFontFamily
 )
 
 val PersonaTypography = Typography(
@@ -200,5 +190,75 @@ val P5Typography = Typography(
     fontSize = 11.sp,
     lineHeight = 14.sp,
     letterSpacing = 0.4.sp
+  )
+)
+
+// Persona 3 Reload dedicated typography ("MG Open Cosmetica" / Optima humanist sans-serif)
+val P3Typography = Typography(
+  displayLarge = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 46.sp,
+    lineHeight = 50.sp,
+    letterSpacing = 0.6.sp
+  ),
+  displayMedium = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 33.sp,
+    lineHeight = 36.sp,
+    letterSpacing = 0.5.sp
+  ),
+  headlineMedium = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 25.sp,
+    lineHeight = 29.sp,
+    letterSpacing = 0.4.sp
+  ),
+  titleLarge = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 20.sp,
+    lineHeight = 24.sp
+  ),
+  titleMedium = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 16.sp,
+    lineHeight = 20.sp
+  ),
+  bodyLarge = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 15.sp,
+    lineHeight = 22.sp
+  ),
+  bodyMedium = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 14.sp,
+    lineHeight = 20.sp
+  ),
+  labelLarge = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.Bold,
+    fontSize = 15.sp,
+    lineHeight = 18.sp,
+    letterSpacing = 0.7.sp
+  ),
+  labelMedium = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.SemiBold,
+    fontStyle = FontStyle.Italic,
+    fontSize = 14.sp,
+    lineHeight = 18.sp
+  ),
+  labelSmall = TextStyle(
+    fontFamily = CosmeticaFontFamily,
+    fontWeight = FontWeight.Medium,
+    fontSize = 11.sp,
+    lineHeight = 14.sp,
+    letterSpacing = 0.5.sp
   )
 )

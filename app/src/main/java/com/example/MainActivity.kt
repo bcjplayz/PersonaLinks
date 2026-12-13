@@ -43,13 +43,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -91,6 +94,7 @@ import com.example.ui.components.PersonaToastBanner
 import com.example.ui.components.RankUpCinematicOverlay
 import com.example.ui.components.ReverseBondCinematicOverlay
 import com.example.ui.components.TimeTransitionOverlay
+import com.example.ui.components.VelvetFortuneDialog
 import com.example.ui.screens.ArcanaCompendiumScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BondsListScreen
@@ -98,6 +102,7 @@ import com.example.ui.screens.SocialStatsScreen
 import com.example.ui.screens.StatusHomeScreen
 import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
@@ -223,6 +228,7 @@ fun SLinkMainApp(
   val dayTransitionTarget by viewModel.dayTransitionTarget.collectAsStateWithLifecycle()
   val calendarModalVisible by viewModel.calendarModalVisible.collectAsStateWithLifecycle()
   val calendarSnapshot by viewModel.calendarSnapshot.collectAsStateWithLifecycle()
+  val velvetFortune by viewModel.velvetFortune.collectAsStateWithLifecycle()
 
   val calendarPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -261,6 +267,7 @@ fun SLinkMainApp(
   var preselectedArcana by remember { mutableStateOf<String?>(null) }
   var confirmResetVisible by remember { mutableStateOf(false) }
   var confirmSeverBond by remember { mutableStateOf<SocialLink?>(null) }
+  var rootContainerSize by remember { mutableStateOf(IntSize.Zero) }
 
   val particles = remember { mutableStateListOf<NoteParticle>() }
   var particleIdCounter by remember { mutableLongStateOf(0L) }
@@ -342,6 +349,7 @@ fun SLinkMainApp(
         modifier = Modifier
           .fillMaxSize()
           .background(palette.appBackgroundBrush)
+          .onSizeChanged { rootContainerSize = it }
       ) {
         Column(modifier = Modifier.fillMaxSize()) {
           PersonaHeaderBar(
@@ -455,8 +463,18 @@ fun SLinkMainApp(
                 onPreviewDarkHour = { viewModel.triggerDarkHourStrike(isPreview = true) },
                 onPreviewDayTransition = { viewModel.triggerDayTransition(currentClockDate) },
                 onPreviewTimeTransition = { viewModel.triggerTimeTransition() },
+                onPreviewRankUpSplash = { viewModel.previewRankUpSplash() },
                 onPreviewContractAwakening = { viewModel.playContractVow("Fool", isMaxRank = false) },
                 onPreviewStatPulse = { viewModel.triggerStatPulsePreview() },
+                onDrawVelvetFortune = { viewModel.drawVelvetFortune() },
+                onTriggerNoteShower = {
+                  val w = rootContainerSize.width.takeIf { it > 0 }?.toFloat() ?: 900f
+                  val h = rootContainerSize.height.takeIf { it > 0 }?.toFloat() ?: 1600f
+                  spawnNoteBurst(Offset(w * 0.25f, h * 0.52f), 3)
+                  spawnNoteBurst(Offset(w * 0.50f, h * 0.42f), 3)
+                  spawnNoteBurst(Offset(w * 0.75f, h * 0.55f), 3)
+                  viewModel.playNoteShowerSfx()
+                },
                 onResetDailyLocks = { viewModel.resetDailyOverlayLocks() },
                 onForceCalendarSync = {
                   viewModel.refreshCalendarReminders()
@@ -707,6 +725,15 @@ fun SLinkMainApp(
           }
         )
       }
+
+      // Velvet Fortune Reading Dialog (Developer Fun Extra)
+      velvetFortune?.let { fortune ->
+        VelvetFortuneDialog(
+          fortune = fortune,
+          onDrawAgain = { viewModel.drawVelvetFortune() },
+          onDismiss = { viewModel.dismissVelvetFortune() }
+        )
+      }
     }
     }
   }
@@ -800,8 +827,12 @@ private fun PersonaBottomNavBar(
             Text(
               text = tab.label.uppercase(),
               style = TextStyle(
-                fontFamily = if (palette.mode == PersonaThemeMode.P5) LibreFranklinFontFamily else AntonFontFamily,
-                fontWeight = if (palette.mode == PersonaThemeMode.P5) FontWeight.Black else FontWeight.Normal,
+                fontFamily = when (palette.mode) {
+                  PersonaThemeMode.P3 -> CosmeticaFontFamily
+                  PersonaThemeMode.P5 -> LibreFranklinFontFamily
+                  PersonaThemeMode.P4 -> AntonFontFamily
+                },
+                fontWeight = if (palette.mode == PersonaThemeMode.P4) FontWeight.Normal else FontWeight.Black,
                 fontSize = 10.sp,
                 letterSpacing = 0.4.sp,
                 color = tint

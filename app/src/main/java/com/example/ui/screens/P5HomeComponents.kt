@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -599,7 +599,7 @@ fun P5CampParametersCard(
           ) {
             Box(
               modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
                 .fillMaxWidth(if (isMax) 1f else progress.coerceAtLeast(0.06f))
                 .background(if (isMax) Color(0xFFFFD600) else P5Accent)
             )

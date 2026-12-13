@@ -75,6 +75,7 @@ import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
@@ -98,7 +99,19 @@ fun P3RListBackdrop(
   val palette = LocalPersonaPalette.current
   val isDarkHour = LocalIsDarkHour.current
   val textMeasurer = rememberTextMeasurer()
-  val density = LocalDensity.current.density
+  val watermarkLayout = remember(isDarkHour, textMeasurer) {
+    textMeasurer.measure(
+      text = if (isDarkHour) "DARK HOUR" else "SOCIAL LINK",
+      style = TextStyle(
+        fontFamily = CosmeticaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 34.sp,
+        letterSpacing = 1.6.sp,
+        color = Color.White.copy(alpha = 0.16f)
+      ),
+      maxLines = 1
+    )
+  }
 
   val infinite = rememberInfiniteTransition(label = "persona_list_motion")
   val driftPhase by infinite.animateFloat(
@@ -242,22 +255,12 @@ fun P3RListBackdrop(
             color = if (isDarkHour) Color(0x2439FF66) else Color(0x28D4F6FF)
           )
 
-          val watermark = textMeasurer.measure(
-            text = if (isDarkHour) "DARK HOUR" else "SOCIAL LINK",
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontSize = (minOf(w, h) * 0.082f / density.coerceAtLeast(0.5f)).coerceAtLeast(8f).sp,
-              letterSpacing = 1.5.sp,
-              color = Color.White.copy(alpha = 0.18f)
-            ),
-            maxLines = 1
-          )
           rotate(degrees = -52f, pivot = Offset(w * 0.82f, h * 0.56f)) {
             drawText(
-              watermark,
+              watermarkLayout,
               topLeft = Offset(
-                w * 0.82f - watermark.size.width / 2f,
-                h * 0.56f - watermark.size.height / 2f
+                w * 0.82f - watermarkLayout.size.width / 2f,
+                h * 0.56f - watermarkLayout.size.height / 2f
               )
             )
           }
@@ -485,9 +488,10 @@ fun PersonaSectionHeader(
           Text(
             text = title.uppercase(),
             style = MaterialTheme.typography.displayMedium.copy(
-              fontFamily = AntonFontFamily,
+              fontFamily = CosmeticaFontFamily,
+              fontWeight = FontWeight.Bold,
               fontStyle = FontStyle.Italic,
-              fontSize = 35.sp,
+              fontSize = 34.sp,
               color = Color.White,
               shadow = Shadow(
                 color = if (isDarkHour) Color(0xCC023A12) else Color(0xCC001858),
@@ -560,7 +564,11 @@ fun PersonaSectionHeader(
         text = subtitle.uppercase(),
         style = MaterialTheme.typography.labelSmall.copy(
           color = if (palette.mode == PersonaThemeMode.P4) P4Ink else palette.textMuted,
-          fontFamily = if (palette.mode == PersonaThemeMode.P5) LibreFranklinFontFamily else PlusJakartaFontFamily,
+          fontFamily = when (palette.mode) {
+            PersonaThemeMode.P3 -> CosmeticaFontFamily
+            PersonaThemeMode.P5 -> LibreFranklinFontFamily
+            PersonaThemeMode.P4 -> PlusJakartaFontFamily
+          },
           fontWeight = FontWeight.ExtraBold,
           fontSize = 11.5.sp
         ),
@@ -640,8 +648,13 @@ fun PersonaCtaButton(
     Text(
       text = text.uppercase(),
       style = MaterialTheme.typography.labelLarge.copy(
-        fontFamily = AntonFontFamily,
-        fontSize = 18.sp,
+        fontFamily = when (palette.mode) {
+          PersonaThemeMode.P3 -> CosmeticaFontFamily
+          PersonaThemeMode.P5 -> LibreFranklinFontFamily
+          PersonaThemeMode.P4 -> AntonFontFamily
+        },
+        fontWeight = FontWeight.Bold,
+        fontSize = 17.sp,
         letterSpacing = 0.8.sp,
         color = fg
       ),
@@ -726,7 +739,12 @@ fun ArcanaRomanBadgeCard(
     Text(
       text = roman,
       style = TextStyle(
-        fontFamily = AntonFontFamily,
+        fontFamily = when (palette.mode) {
+          PersonaThemeMode.P3 -> CosmeticaFontFamily
+          PersonaThemeMode.P5 -> LibreFranklinFontFamily
+          PersonaThemeMode.P4 -> AntonFontFamily
+        },
+        fontWeight = FontWeight.Bold,
         fontSize = fontSize,
         letterSpacing = (-0.3).sp,
         color = if (isReversed) Color(0xFFFFD8DC) else Color.White
@@ -1349,7 +1367,7 @@ private fun P3SocialLinkRowCard(
         Text(
           text = link.arcana,
           style = TextStyle(
-            fontFamily = PlayfairFontFamily,
+            fontFamily = CosmeticaFontFamily,
             fontWeight = FontWeight.Bold,
             fontStyle = FontStyle.Italic,
             fontSize = 20.sp,
@@ -1373,7 +1391,8 @@ private fun P3SocialLinkRowCard(
             Text(
               text = "REV",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = CosmeticaFontFamily,
+                fontWeight = FontWeight.Bold,
                 fontStyle = FontStyle.Italic,
                 fontSize = 11.sp,
                 color = Color.White
@@ -1386,10 +1405,11 @@ private fun P3SocialLinkRowCard(
           Text(
             text = "MAX",
             style = TextStyle(
-              fontFamily = AntonFontFamily,
+              fontFamily = CosmeticaFontFamily,
+              fontWeight = FontWeight.Bold,
               fontStyle = FontStyle.Italic,
-              fontSize = 25.sp,
-              letterSpacing = (-0.5).sp,
+              fontSize = 24.sp,
+              letterSpacing = (-0.3).sp,
               color = rankLabelColor
             )
           )
@@ -1398,9 +1418,9 @@ private fun P3SocialLinkRowCard(
             Text(
               text = "RANK",
               style = TextStyle(
-                fontFamily = PlusJakartaFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 10.sp,
+                fontFamily = CosmeticaFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.5.sp,
                 letterSpacing = 0.5.sp,
                 color = rankLabelColor
               ),
@@ -1410,9 +1430,10 @@ private fun P3SocialLinkRowCard(
             Text(
               text = "${link.rankInt}",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = CosmeticaFontFamily,
+                fontWeight = FontWeight.Bold,
                 fontStyle = FontStyle.Italic,
-                fontSize = 25.sp,
+                fontSize = 24.sp,
                 color = rankLabelColor
               )
             )
@@ -1437,9 +1458,9 @@ private fun P3SocialLinkRowCard(
         Text(
           text = subtitleLabel,
           style = TextStyle(
-            fontFamily = PlayfairFontFamily,
+            fontFamily = CosmeticaFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.5.sp,
+            fontSize = 14.sp,
             color = bottomTextColor
           ),
           textAlign = TextAlign.Center,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +56,7 @@ import com.example.ui.components.PersonaSectionHeader
 import com.example.ui.components.SocialLinkRowCard
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
@@ -160,7 +162,8 @@ fun StatusHomeScreen(
                 Text(
                   text = "NEW LINK",
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
+                    fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                     letterSpacing = 0.6.sp,
                     color = palette.onAccent
@@ -218,8 +221,9 @@ fun StatusHomeScreen(
                   Text(
                     text = "SOCIAL LINK SUMMARY",
                     style = TextStyle(
-                      fontFamily = AntonFontFamily,
-                      fontSize = 15.sp,
+                      fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 15.5.sp,
                       letterSpacing = 0.8.sp,
                       color = primaryTextColor
                     )
@@ -240,7 +244,8 @@ fun StatusHomeScreen(
                   Text(
                     text = "ALL BONDS",
                     style = TextStyle(
-                      fontFamily = AntonFontFamily,
+                      fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                      fontWeight = FontWeight.Bold,
                       fontSize = 13.sp,
                       letterSpacing = 0.5.sp,
                       color = accentHighlight
@@ -334,8 +339,9 @@ fun StatusHomeScreen(
                   Text(
                     text = "SOCIAL PARAMETERS",
                     style = TextStyle(
-                      fontFamily = AntonFontFamily,
-                      fontSize = 15.sp,
+                      fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 15.5.sp,
                       letterSpacing = 0.8.sp,
                       color = primaryTextColor
                     )
@@ -345,8 +351,9 @@ fun StatusHomeScreen(
                 Text(
                   text = "TRAIN & TASKS ›",
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
-                    fontSize = 12.sp,
+                    fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.5.sp,
                     letterSpacing = 0.5.sp,
                     color = accentHighlight
                   )
@@ -373,9 +380,9 @@ fun StatusHomeScreen(
                     Text(
                       text = def.name.uppercase(),
                       style = TextStyle(
-                        fontFamily = PlusJakartaFontFamily,
+                        fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         color = primaryTextColor
                       ),
                       modifier = Modifier.widthIn(min = 84.dp),
@@ -393,7 +400,7 @@ fun StatusHomeScreen(
                     ) {
                       Box(
                         modifier = Modifier
-                          .fillMaxSize()
+                          .fillMaxHeight()
                           .fillMaxWidth(if (isMax) 1f else (progress.coerceAtLeast(0.06f)))
                           .background(if (isMax) accentHighlight else palette.accentMain)
                       )
@@ -402,9 +409,10 @@ fun StatusHomeScreen(
                     Text(
                       text = if (isMax) "MAX" else "LV.$rank",
                       style = TextStyle(
-                        fontFamily = AntonFontFamily,
+                        fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                        fontWeight = FontWeight.Bold,
                         fontStyle = FontStyle.Italic,
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         color = if (isMax) accentHighlight else primaryTextColor
                       ),
                       modifier = Modifier.widthIn(min = 34.dp)
@@ -413,9 +421,9 @@ fun StatusHomeScreen(
                     Text(
                       text = rankLabel,
                       style = TextStyle(
-                        fontFamily = PlusJakartaFontFamily,
+                        fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         color = secondaryTextColor
                       ),
                       maxLines = 1,
@@ -441,8 +449,12 @@ fun StatusHomeScreen(
             Text(
               text = "RECENT BONDS",
               style = TextStyle(
-                fontFamily = if (isP5) LibreFranklinFontFamily else AntonFontFamily,
-                fontWeight = if (isP5) FontWeight.Black else FontWeight.Normal,
+                fontFamily = when {
+                  isP3 -> CosmeticaFontFamily
+                  isP5 -> LibreFranklinFontFamily
+                  else -> AntonFontFamily
+                },
+                fontWeight = if (isP5) FontWeight.Black else FontWeight.Bold,
                 fontStyle = FontStyle.Italic,
                 fontSize = 18.sp,
                 letterSpacing = 0.8.sp,
@@ -453,7 +465,11 @@ fun StatusHomeScreen(
               Text(
                 text = "Showing ${recentLinks.size} of $activeCount",
                 style = TextStyle(
-                  fontFamily = if (isP5) ArsenalFontFamily else PlusJakartaFontFamily,
+                  fontFamily = when {
+                    isP3 -> CosmeticaFontFamily
+                    isP5 -> ArsenalFontFamily
+                    else -> PlusJakartaFontFamily
+                  },
                   fontWeight = FontWeight.Bold,
                   fontSize = 12.5.sp,
                   color = secondaryTextColor
@@ -504,7 +520,8 @@ fun StatusHomeScreen(
                   Text(
                     text = "NO SOCIAL LINKS FORMED YET",
                     style = TextStyle(
-                      fontFamily = AntonFontFamily,
+                      fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                      fontWeight = FontWeight.Bold,
                       fontStyle = FontStyle.Italic,
                       fontSize = 20.sp,
                       color = accentHighlight
@@ -547,7 +564,8 @@ fun StatusHomeScreen(
                     Text(
                       text = "VIEW ALL $activeCount BONDS IN DIRECTORY",
                       style = TextStyle(
-                        fontFamily = AntonFontFamily,
+                        fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         letterSpacing = 0.6.sp,
                         color = accentHighlight
@@ -581,6 +599,7 @@ private fun HomeMetricTile(
   borderColor: Color,
   modifier: Modifier = Modifier
 ) {
+  val isP3 = LocalPersonaPalette.current.mode == PersonaThemeMode.P3
   Column(
     modifier = modifier
       .clip(RoundedCornerShape(3.dp))
@@ -592,9 +611,10 @@ private fun HomeMetricTile(
     Text(
       text = value,
       style = TextStyle(
-        fontFamily = AntonFontFamily,
+        fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+        fontWeight = FontWeight.Bold,
         fontStyle = FontStyle.Italic,
-        fontSize = 22.sp,
+        fontSize = 23.sp,
         lineHeight = 24.sp,
         color = valueColor
       )
@@ -602,9 +622,9 @@ private fun HomeMetricTile(
     Text(
       text = label,
       style = TextStyle(
-        fontFamily = PlusJakartaFontFamily,
+        fontFamily = if (isP3) CosmeticaFontFamily else PlusJakartaFontFamily,
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 10.sp,
+        fontSize = 10.5.sp,
         letterSpacing = 0.6.sp,
         color = labelColor
       )

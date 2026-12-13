@@ -71,4 +71,34 @@ class ExampleUnitTest {
     val nextChristmas = afterXmasMilestones.first { it.title == "Christmas" }
     assertEquals(363, nextChristmas.daysUntil)
   }
+
+  @Test
+  fun rankUpPreviewFlag_andVelvetFortuneDefaults_areValid() {
+    val liveCelebration = com.example.viewmodel.RankUpCelebration(
+      linkId = "abc",
+      newRank = 10,
+      arcana = "Lovers",
+      role = "Confidant",
+      name = "Ann"
+    )
+    assertFalse(liveCelebration.isPreviewOnly)
+
+    val previewCelebration = com.example.viewmodel.RankUpCelebration(
+      linkId = "preview",
+      newRank = 9,
+      arcana = "Fool",
+      role = "Velvet Visitor",
+      name = "Protagonist",
+      isPreviewOnly = true
+    )
+    assertTrue(previewCelebration.isPreviewOnly)
+
+    val midnightDate = Calendar.getInstance().apply {
+      set(2026, Calendar.DECEMBER, 12, 0, 15, 0)
+    }.time
+    val (period, _, _) = LunarClockHelper.currentPeriodAndClock(midnightDate, 13 * 60)
+    assertEquals(DayPeriod.DARK_HOUR, period)
+    assertEquals("Dark Hour", period.titleFor(PersonaThemeMode.P3))
+    assertEquals("Midnight Channel", period.titleFor(PersonaThemeMode.P5))
+  }
 }

@@ -117,7 +117,9 @@ import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStatsCatalog
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.InstrumentSerifFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P3OnAccent
@@ -132,6 +134,7 @@ import com.example.viewmodel.ContractCeremonyMode
 import com.example.viewmodel.ContractCeremonyState
 import com.example.viewmodel.RankUpCelebration
 import com.example.viewmodel.ReverseCelebration
+import com.example.viewmodel.VelvetFortuneResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -4764,6 +4767,140 @@ fun AddStatTaskDialog(
           textColor = palette.onAccent,
           borderColor = palette.borderColor,
           testTag = "btn_save_task"
+        )
+      }
+    }
+  }
+}
+
+@Composable
+fun VelvetFortuneDialog(
+  fortune: VelvetFortuneResult,
+  onDrawAgain: () -> Unit,
+  onDismiss: () -> Unit
+) {
+  val palette = LocalPersonaPalette.current
+  val displayFont = when (palette.mode) {
+    PersonaThemeMode.P3 -> CosmeticaFontFamily
+    PersonaThemeMode.P5 -> LibreFranklinFontFamily
+    PersonaThemeMode.P4 -> AntonFontFamily
+  }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth(0.9f)
+        .widthIn(max = 420.dp)
+        .clip(RoundedCornerShape(6.dp))
+        .background(palette.cardBackground)
+        .border(2.dp, palette.accentMain, RoundedCornerShape(6.dp))
+        .padding(18.dp)
+        .verticalScroll(rememberScrollState())
+        .testTag("velvet_fortune_dialog"),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = "VELVET FORTUNE READING",
+          style = TextStyle(
+            fontFamily = displayFont,
+            fontWeight = FontWeight.Black,
+            fontSize = 18.sp,
+            letterSpacing = 0.7.sp,
+            color = palette.accentMain
+          )
+        )
+        IconButton(onClick = onDismiss) {
+          Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = "Close fortune reading",
+            tint = palette.textMain
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      ArcanaCardCanvas(
+        arcanaName = fortune.arcanaKey,
+        modifier = Modifier
+          .width(128.dp)
+          .height(200.dp)
+      )
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      Text(
+        text = fortune.displayTitle,
+        style = TextStyle(
+          fontFamily = displayFont,
+          fontWeight = FontWeight.Black,
+          fontSize = 20.sp,
+          color = palette.textMain
+        ),
+        textAlign = TextAlign.Center
+      )
+
+      Spacer(modifier = Modifier.height(8.dp))
+
+      Text(
+        text = fortune.fortuneText,
+        style = MaterialTheme.typography.bodyMedium.copy(
+          color = palette.textMuted,
+          lineHeight = 20.sp
+        ),
+        textAlign = TextAlign.Center
+      )
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      Box(
+        modifier = Modifier
+          .clip(RoundedCornerShape(4.dp))
+          .background(palette.accentMain.copy(alpha = 0.16f))
+          .border(1.dp, palette.accentMain, RoundedCornerShape(4.dp))
+          .padding(horizontal = 12.dp, vertical = 6.dp)
+      ) {
+        Text(
+          text = "LUCKY STAT: ${fortune.luckyStat.uppercase()}",
+          style = TextStyle(
+            fontFamily = displayFont,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 12.sp,
+            letterSpacing = 0.6.sp,
+            color = palette.accentMain
+          )
+        )
+      }
+
+      Spacer(modifier = Modifier.height(16.dp))
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+      ) {
+        DialogButton(
+          text = "CLOSE",
+          onClick = onDismiss,
+          backgroundColor = Color.Transparent,
+          textColor = palette.textMain,
+          borderColor = palette.borderColor,
+          testTag = "btn_fortune_close"
+        )
+        DialogButton(
+          text = "DRAW AGAIN",
+          onClick = onDrawAgain,
+          backgroundColor = palette.accentMain,
+          textColor = palette.onAccent,
+          borderColor = palette.borderColor,
+          testTag = "btn_fortune_redraw"
         )
       }
     }

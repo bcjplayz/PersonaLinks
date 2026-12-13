@@ -64,6 +64,8 @@ import com.example.ui.components.SocialStatsChartCard
 import com.example.ui.components.SocialStatsHeaderBanner
 import com.example.ui.components.SocialStatsThemeBackdrop
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P4Accent
 import com.example.ui.theme.P4Ink
@@ -85,6 +87,11 @@ fun SocialStatsScreen(
 ) {
   val palette = LocalPersonaPalette.current
   val definitions = remember(themeMode) { SocialStatsCatalog.definitionsFor(themeMode) }
+  val displayFont = when (themeMode) {
+    PersonaThemeMode.P3 -> CosmeticaFontFamily
+    PersonaThemeMode.P5 -> LibreFranklinFontFamily
+    PersonaThemeMode.P4 -> AntonFontFamily
+  }
 
   val cardBg = when (themeMode) {
     PersonaThemeMode.P3 -> Color(0xD90E1524)
@@ -162,7 +169,8 @@ fun SocialStatsScreen(
               Text(
                 text = "QUICK ACTIVITIES",
                 style = TextStyle(
-                  fontFamily = AntonFontFamily,
+                  fontFamily = displayFont,
+                  fontWeight = FontWeight.Black,
                   fontSize = 20.sp,
                   letterSpacing = 0.8.sp,
                   color = cardTextMain
@@ -201,7 +209,8 @@ fun SocialStatsScreen(
               Text(
                 text = "NEW TASK",
                 style = TextStyle(
-                  fontFamily = AntonFontFamily,
+                  fontFamily = displayFont,
+                  fontWeight = FontWeight.Black,
                   fontSize = 14.sp,
                   letterSpacing = 0.6.sp,
                   color = btnTextCol
@@ -293,7 +302,8 @@ fun SocialStatsScreen(
                         "ONE-OFF"
                       },
                       style = TextStyle(
-                        fontFamily = AntonFontFamily,
+                        fontFamily = displayFont,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
                         letterSpacing = 0.5.sp,
                         color = if (task.repeatable) cardAccent else Color(0xFFFF6E6E)
@@ -342,7 +352,8 @@ fun SocialStatsScreen(
                 Text(
                   text = "+${task.pointsInt} $notesIcon",
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
+                    fontFamily = displayFont,
+                    fontWeight = FontWeight.Black,
                     fontSize = 14.sp,
                     letterSpacing = 0.4.sp,
                     color = cardOnAccent
@@ -372,7 +383,8 @@ fun SocialStatsScreen(
           Text(
             text = "STAT BREAKDOWN",
             style = TextStyle(
-              fontFamily = AntonFontFamily,
+              fontFamily = displayFont,
+              fontWeight = FontWeight.Black,
               fontSize = 19.sp,
               letterSpacing = 0.8.sp,
               color = cardTextMain
@@ -435,7 +447,8 @@ fun SocialStatsScreen(
               Text(
                 text = if (isMax) "MAX" else "Lv.$rank",
                 style = TextStyle(
-                  fontFamily = AntonFontFamily,
+                  fontFamily = displayFont,
+                  fontWeight = FontWeight.Black,
                   fontSize = 24.sp,
                   color = cardAccent
                 )
@@ -518,7 +531,8 @@ fun SocialStatsScreen(
                   Text(
                     text = "COMPLETED",
                     style = TextStyle(
-                      fontFamily = AntonFontFamily,
+                      fontFamily = displayFont,
+                      fontWeight = FontWeight.Black,
                       fontSize = 14.sp,
                       letterSpacing = 0.6.sp,
                       color = cardTextMuted
@@ -542,6 +556,7 @@ fun SocialStatsScreen(
                     accentBg = cardAccent,
                     textColor = cardOnAccent,
                     borderColor = cardBorder,
+                    fontFamily = displayFont,
                     onClick = { onTrainStat(def, currentStat, 1, buttonCenter) },
                     testTag = "train_stat_${def.name.lowercase()}"
                   )
@@ -550,6 +565,7 @@ fun SocialStatsScreen(
                     accentBg = cardBg,
                     textColor = cardAccent,
                     borderColor = cardAccent,
+                    fontFamily = displayFont,
                     onClick = { onTrainStat(def, currentStat, 2, buttonCenter) },
                     testTag = "train_stat_${def.name.lowercase()}_2"
                   )
@@ -558,6 +574,7 @@ fun SocialStatsScreen(
                     accentBg = cardBg,
                     textColor = cardAccent,
                     borderColor = cardAccent,
+                    fontFamily = displayFont,
                     onClick = { onTrainStat(def, currentStat, 3, buttonCenter) },
                     testTag = "train_stat_${def.name.lowercase()}_3"
                   )
@@ -577,6 +594,7 @@ private fun StatTrainNoteButton(
   accentBg: Color,
   textColor: Color,
   borderColor: Color,
+  fontFamily: androidx.compose.ui.text.font.FontFamily,
   onClick: () -> Unit,
   testTag: String
 ) {
@@ -595,7 +613,8 @@ private fun StatTrainNoteButton(
     Text(
       text = label,
       style = TextStyle(
-        fontFamily = AntonFontFamily,
+        fontFamily = fontFamily,
+        fontWeight = FontWeight.Black,
         fontSize = 14.sp,
         letterSpacing = 0.4.sp,
         color = textColor

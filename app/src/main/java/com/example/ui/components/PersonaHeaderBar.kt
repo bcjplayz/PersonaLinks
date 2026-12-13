@@ -60,6 +60,7 @@ import com.example.model.MoonPhaseInfo
 import com.example.model.PersonaThemeMode
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
 import com.example.ui.theme.LocalPersonaPalette
@@ -651,9 +652,10 @@ private fun P3ReloadHeaderBar(
         Text(
           text = watermark,
           style = TextStyle(
-            fontFamily = AntonFontFamily,
-            fontSize = 44.sp,
-            letterSpacing = 1.5.sp,
+            fontFamily = CosmeticaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 42.sp,
+            letterSpacing = 1.8.sp,
             color = if (isDarkHour) {
               Color(0xFF002609).copy(alpha = 0.55f)
             } else {
@@ -682,9 +684,10 @@ private fun P3ReloadHeaderBar(
             Text(
               text = "S.Link",
               style = TextStyle(
-                fontFamily = AntonFontFamily,
+                fontFamily = CosmeticaFontFamily,
+                fontWeight = FontWeight.Bold,
                 fontStyle = FontStyle.Italic,
-                fontSize = 23.sp,
+                fontSize = 24.sp,
                 color = Color.White,
                 shadow = Shadow(
                   color = Color(0xBB000A24),
@@ -696,9 +699,9 @@ private fun P3ReloadHeaderBar(
             Text(
               text = clockStr,
               style = TextStyle(
-                fontFamily = PlusJakartaFontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 10.5.sp,
+                fontFamily = CosmeticaFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
                 letterSpacing = 0.5.sp,
                 color = periodTextColor
               )
@@ -721,10 +724,10 @@ private fun P3ReloadHeaderBar(
                 Text(
                   text = calStr,
                   style = TextStyle(
-                    fontFamily = PlusJakartaFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 22.sp,
-                    lineHeight = 23.sp,
+                    fontFamily = CosmeticaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 23.sp,
+                    lineHeight = 24.sp,
                     color = Color.White,
                     shadow = Shadow(
                       color = Color.Black.copy(alpha = 0.65f),
@@ -753,8 +756,8 @@ private fun P3ReloadHeaderBar(
                   Text(
                     text = dayStr,
                     style = TextStyle(
-                      fontFamily = PlusJakartaFontFamily,
-                      fontWeight = FontWeight.ExtraBold,
+                      fontFamily = CosmeticaFontFamily,
+                      fontWeight = FontWeight.Bold,
                       fontSize = 11.5.sp,
                       color = Color.White
                     ),
@@ -767,10 +770,10 @@ private fun P3ReloadHeaderBar(
               Text(
                 text = period.titleFor(PersonaThemeMode.P3),
                 style = TextStyle(
-                  fontFamily = PlusJakartaFontFamily,
-                  fontWeight = FontWeight.ExtraBold,
-                  fontSize = 13.5.sp,
-                  lineHeight = 14.sp,
+                  fontFamily = CosmeticaFontFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 14.sp,
+                  lineHeight = 15.sp,
                   color = periodTextColor,
                   shadow = Shadow(
                     color = Color(0xE6000D26),
@@ -782,7 +785,7 @@ private fun P3ReloadHeaderBar(
               )
             }
 
-            // LIMIT + Days to Full Moon + Real Canvas Moon Graphic (Image 1 & Image 2)
+            // LIMIT + Days to Full Moon + Real Canvas Moon Graphic
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -794,9 +797,9 @@ private fun P3ReloadHeaderBar(
                 Text(
                   text = if (moon.daysUntilFullMoon == 0) "FULL" else "LIMIT",
                   style = TextStyle(
-                    fontFamily = PlusJakartaFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 8.5.sp,
+                    fontFamily = CosmeticaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
                     letterSpacing = 1.1.sp,
                     color = limitColor
                   )
@@ -804,9 +807,10 @@ private fun P3ReloadHeaderBar(
                 Text(
                   text = if (moon.daysUntilFullMoon == 0) "MOON" else "${moon.daysUntilFullMoon}",
                   style = TextStyle(
-                    fontFamily = AntonFontFamily,
-                    fontSize = if (moon.daysUntilFullMoon == 0) 13.sp else 19.sp,
-                    lineHeight = 19.sp,
+                    fontFamily = CosmeticaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (moon.daysUntilFullMoon == 0) 13.5.sp else 20.sp,
+                    lineHeight = 20.sp,
                     color = limitColor,
                     shadow = Shadow(
                       color = Color.Black.copy(alpha = 0.7f),

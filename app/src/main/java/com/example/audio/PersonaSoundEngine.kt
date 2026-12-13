@@ -116,24 +116,41 @@ class PersonaSoundEngine(context: Context) {
   }
 
   private fun preloadDefaultVoice() {
+    if (isReleased) return
     scope.launch {
+      if (isReleased) return@launch
       try {
         val defaultSource = if (hasCustomContractAudio()) null else "sfx/new_0.mp3"
-        val mp = buildVoicePlayer(defaultSource)
-        mp.setOnPreparedListener { ready ->
-          synchronized(voiceLock) {
-            if (voicePlayer === ready) {
-              voicePrepared = true
+        val mp = buildVoicePlayer(defaultSource).apply {
+          setOnErrorListener { failedMp, _, _ ->
+            synchronized(voiceLock) {
+              if (voicePlayer === failedMp) {
+                releaseVoiceLocked()
+              } else {
+                safeReleasePlayer(failedMp)
+              }
+            }
+            true
+          }
+          setOnPreparedListener { ready ->
+            synchronized(voiceLock) {
+              if (!isReleased && voicePlayer === ready) {
+                voicePrepared = true
+              }
             }
           }
         }
         synchronized(voiceLock) {
+          if (isReleased) {
+            safeReleasePlayer(mp)
+            return@launch
+          }
           releaseVoiceLocked()
           voicePlayer = mp
           currentVoiceAsset = defaultSource ?: CUSTOM_SENTINEL
           voicePrepared = false
+          mp.prepareAsync()
         }
-        mp.prepareAsync()
       } catch (e: Exception) {
         Log.w(TAG, "Failed preloading default voice", e)
       }
@@ -370,27 +387,40 @@ class PersonaSoundEngine(context: Context) {
     }
 
     voiceJob = scope.launch {
+      if (isReleased) return@launch
+      var createdMp: MediaPlayer? = null
       try {
-        val mp = buildVoicePlayer(if (targetKey == CUSTOM_SENTINEL) null else targetKey)
+        val mp = buildVoicePlayer(if (targetKey == CUSTOM_SENTINEL) null else targetKey).apply {
+          setOnErrorListener { failedMp, _, _ ->
+            synchronized(voiceLock) {
+              if (voicePlayer === failedMp) {
+                releaseVoiceLocked()
+              } else {
+                safeReleasePlayer(failedMp)
+              }
+            }
+            true
+          }
+          setOnCompletionListener {
+            restoreCeremonyBgmVolume()
+          }
+        }
+        createdMp = mp
         mp.prepare()
         mp.setVolume(1.0f, 1.0f)
-        mp.setOnCompletionListener {
-          restoreCeremonyBgmVolume()
-        }
         synchronized(voiceLock) {
-          if (!isActive || !isCeremonyActive) {
-            try {
-              mp.release()
-            } catch (_: Exception) {
-            }
+          if (isReleased || !isActive || !isCeremonyActive) {
+            safeReleasePlayer(mp)
             return@launch
           }
+          releaseVoiceLocked()
           voicePlayer = mp
           currentVoiceAsset = targetKey
           voicePrepared = true
           mp.start()
         }
       } catch (e: Exception) {
+        createdMp?.let { safeReleasePlayer(it) }
         Log.w(TAG, "Voice playback failed for $arcana ($targetKey)", e)
       }
     }
@@ -478,10 +508,12 @@ class PersonaSoundEngine(context: Context) {
   }
 
   private fun switchBgmTo(mode: BgmMode, volume: Float) {
+    if (isReleased) return
     bgmJob?.cancel()
     bgmJob = scope.launch {
+      if (isReleased) return@launch
       synchronized(bgmLock) {
-        if (!isActive || !isAppInForeground || !bgmEnabled || (!isRankUpActive && !isCeremonyActive)) {
+        if (isReleased || !isActive || !isAppInForeground || !bgmEnabled || (!isRankUpActive && !isCeremonyActive)) {
           releaseBgmLocked()
           return@launch
         }
@@ -493,12 +525,15 @@ class PersonaSoundEngine(context: Context) {
             if (!existing.isPlaying) {
               existing.start()
             }
+            return@launch
           } catch (_: Exception) {
+            releaseBgmLocked()
           }
-          return@launch
+        } else {
+          releaseBgmLocked()
         }
 
-        releaseBgmLocked()
+        var createdMp: MediaPlayer? = null
         try {
           val mp = MediaPlayer().apply {
             setAudioAttributes(
@@ -507,6 +542,16 @@ class PersonaSoundEngine(context: Context) {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
             )
+            setOnErrorListener { failedMp, _, _ ->
+              synchronized(bgmLock) {
+                if (bgmPlayer === failedMp) {
+                  releaseBgmLocked()
+                } else {
+                  safeReleasePlayer(failedMp)
+                }
+              }
+              true
+            }
             appContext.assets.openFd(mode.assetPath).use { afd ->
               setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             }
@@ -515,14 +560,15 @@ class PersonaSoundEngine(context: Context) {
             setVolume(volume, volume)
             start()
           }
-          if (!isActive || (!isRankUpActive && !isCeremonyActive)) {
-            mp.stop()
-            mp.release()
+          createdMp = mp
+          if (isReleased || !isActive || (!isRankUpActive && !isCeremonyActive)) {
+            safeReleasePlayer(mp)
           } else {
             bgmPlayer = mp
             currentBgmMode = mode
           }
         } catch (e: Exception) {
+          createdMp?.let { safeReleasePlayer(it) }
           Log.w(TAG, "Failed starting BGM ${mode.assetPath}: ${e.message}")
         }
       }
@@ -566,15 +612,22 @@ class PersonaSoundEngine(context: Context) {
     }
   }
 
+  private fun safeReleasePlayer(mp: MediaPlayer) {
+    try {
+      if (mp.isPlaying) mp.stop()
+    } catch (_: Exception) {
+    }
+    try {
+      mp.release()
+    } catch (_: Exception) {
+    }
+  }
+
   private fun releaseVoiceLocked() {
     voicePrepared = false
     currentVoiceAsset = null
     try {
-      voicePlayer?.let { mp ->
-        if (mp.isPlaying) mp.stop()
-        mp.release()
-      }
-    } catch (_: Exception) {
+      voicePlayer?.let { safeReleasePlayer(it) }
     } finally {
       voicePlayer = null
     }
@@ -583,11 +636,7 @@ class PersonaSoundEngine(context: Context) {
   private fun releaseBgmLocked() {
     currentBgmMode = null
     try {
-      bgmPlayer?.let { mp ->
-        if (mp.isPlaying) mp.stop()
-        mp.release()
-      }
-    } catch (_: Exception) {
+      bgmPlayer?.let { safeReleasePlayer(it) }
     } finally {
       bgmPlayer = null
     }
