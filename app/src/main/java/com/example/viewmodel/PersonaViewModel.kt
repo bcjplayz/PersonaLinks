@@ -190,27 +190,6 @@ class PersonaViewModel(
   private var darkHourAutoDismissJob: Job? = null
   private var dayTransitionAutoDismissJob: Job? = null
 
-  init {
-    refreshCalendarReminders()
-    viewModelScope.launch {
-      while (isActive) {
-        val rawNow = Date()
-        val effectiveNow = resolveEffectiveDate(rawNow, _simulatedHourOverride.value)
-        _currentClockDate.value = effectiveNow
-        val dateKey = LunarClockHelper.dateKeyFor(rawNow)
-        if (lastCalendarDateKey != null && lastCalendarDateKey != dateKey) {
-          refreshCalendarReminders(rawNow)
-        }
-        lastCalendarDateKey = dateKey
-        if (isForeground) {
-          evaluateMidnightStrike(rawNow)
-        }
-        val millisIntoSec = System.currentTimeMillis() % 1000L
-        delay((1000L - millisIntoSec).coerceIn(200L, 1000L))
-      }
-    }
-  }
-
   private fun resolveEffectiveDate(base: Date, overrideHour: Int): Date {
     if (overrideHour !in 0..23) return base
     return Calendar.getInstance().apply {
@@ -361,6 +340,27 @@ class PersonaViewModel(
     started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
     initialValue = null
   )
+
+  init {
+    refreshCalendarReminders()
+    viewModelScope.launch {
+      while (isActive) {
+        val rawNow = Date()
+        val effectiveNow = resolveEffectiveDate(rawNow, _simulatedHourOverride.value)
+        _currentClockDate.value = effectiveNow
+        val dateKey = LunarClockHelper.dateKeyFor(rawNow)
+        if (lastCalendarDateKey != null && lastCalendarDateKey != dateKey) {
+          refreshCalendarReminders(rawNow)
+        }
+        lastCalendarDateKey = dateKey
+        if (isForeground) {
+          evaluateMidnightStrike(rawNow)
+        }
+        val millisIntoSec = System.currentTimeMillis() % 1000L
+        delay((1000L - millisIntoSec).coerceIn(200L, 1000L))
+      }
+    }
+  }
 
   fun selectTab(tab: MainTab) {
     if (tab != _selectedTab.value) {
