@@ -3730,6 +3730,7 @@ private fun P3OkButton(
 fun TimeTransitionOverlay(period: DayPeriod?) {
   if (period == null) return
 
+  val palette = LocalPersonaPalette.current
   val slashProgress = remember(period) { Animatable(0f) }
   LaunchedEffect(period) {
     slashProgress.snapTo(0f)
@@ -3741,6 +3742,21 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
   val moon = remember(period) { LunarClockHelper.getMoonPhase() }
   val (_, dateStr, _) = remember(period) { LunarClockHelper.currentPeriodAndClock() }
   val p = slashProgress.value
+  val slashTopColor = when (palette.mode) {
+    PersonaThemeMode.P3 -> Color(0xFF00C8FF)
+    PersonaThemeMode.P4 -> Color(0xFFFFD600)
+    PersonaThemeMode.P5 -> Color(0xFFE60012)
+  }
+  val slashBottomColor = when (palette.mode) {
+    PersonaThemeMode.P3 -> Color(0xFF001F3B)
+    PersonaThemeMode.P4 -> Color(0xFF2B1E08)
+    PersonaThemeMode.P5 -> Color(0xFF0B0B0E)
+  }
+  val subAccentColor = when (palette.mode) {
+    PersonaThemeMode.P3 -> P3Accent
+    PersonaThemeMode.P4 -> Color(0xFFFFE53B)
+    PersonaThemeMode.P5 -> Color(0xFFFFD8DB)
+  }
 
   Box(
     modifier = Modifier.fillMaxSize(),
@@ -3759,7 +3775,7 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
         lineTo(-w * 0.2f, ribbon1OffsetY + h * 0.40f)
         close()
       }
-      drawPath(path1, color = Color(0xFF00C8FF))
+      drawPath(path1, color = slashTopColor)
 
       val path2 = Path().apply {
         moveTo(-w * 0.2f, ribbon2OffsetY + h * 0.40f)
@@ -3768,7 +3784,7 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
         lineTo(-w * 0.2f, ribbon2OffsetY + h * 1.2f)
         close()
       }
-      drawPath(path2, color = Color(0xFF001F3B))
+      drawPath(path2, color = slashBottomColor)
     }
 
     Column(
@@ -3779,7 +3795,7 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
         .padding(24.dp)
     ) {
       Text(
-        text = period.title,
+        text = period.titleFor(palette.mode),
         style = TextStyle(
           fontFamily = AntonFontFamily,
           fontStyle = FontStyle.Italic,
@@ -3796,7 +3812,7 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
           fontFamily = AntonFontFamily,
           fontSize = 18.sp,
           letterSpacing = 2.sp,
-          color = P3Accent
+          color = subAccentColor
         ),
         textAlign = TextAlign.Center
       )

@@ -4,6 +4,7 @@ import com.example.data.CalendarCountdownHelper
 import com.example.data.CustomCalendarDeadline
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
+import com.example.model.PersonaThemeMode
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.Calendar
@@ -41,6 +42,15 @@ class ExampleUnitTest {
     assertEquals(DayPeriod.AFTER_SCHOOL, LunarClockHelper.periodFor(15, 15, customAfterSchool))
     assertEquals(DayPeriod.EVENING, LunarClockHelper.periodFor(17, 0, customAfterSchool))
     assertEquals("3:15 PM", LunarClockHelper.formatMinutesAsClock(customAfterSchool))
+  }
+
+  @Test
+  fun midnightPeriodTitle_usesDarkHourForP3_andMidnightChannelForP4AndP5() {
+    assertEquals("Dark Hour", DayPeriod.DARK_HOUR.titleFor(PersonaThemeMode.P3))
+    assertEquals("Midnight Channel", DayPeriod.DARK_HOUR.titleFor(PersonaThemeMode.P4))
+    assertEquals("Midnight Channel", DayPeriod.DARK_HOUR.titleFor(PersonaThemeMode.P5))
+    assertEquals("Midnight Strike", DayPeriod.DARK_HOUR.scheduleNoteFor(PersonaThemeMode.P3, "Custom Start"))
+    assertEquals("Midnight Hour", DayPeriod.DARK_HOUR.scheduleNoteFor(PersonaThemeMode.P5, "Custom Start"))
   }
 
   @Test

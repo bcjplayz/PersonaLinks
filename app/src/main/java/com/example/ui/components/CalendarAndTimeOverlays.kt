@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -817,9 +819,7 @@ fun PersonaCalendarDialog(
   onRefreshCalendar: () -> Unit,
   onAddCustomDeadline: (title: String, year: Int, monthZeroBased: Int, day: Int, note: String) -> Unit,
   onRemoveCustomDeadline: (reminderId: String) -> Unit,
-  onDismiss: () -> Unit,
-  onPreviewDarkHour: () -> Unit,
-  onPreviewDayTransition: (Date) -> Unit
+  onDismiss: () -> Unit
 ) {
   val palette = LocalPersonaPalette.current
   val isDarkHour = LocalIsDarkHour.current
@@ -879,16 +879,30 @@ fun PersonaCalendarDialog(
 
   Dialog(
     onDismissRequest = onDismiss,
-    properties = DialogProperties(usePlatformDefaultWidth = false)
+    properties = DialogProperties(
+      usePlatformDefaultWidth = false,
+      decorFitsSystemWindows = false
+    )
   ) {
     Box(
       modifier = Modifier
         .fillMaxSize()
         .background(Color.Black.copy(alpha = 0.72f))
         .statusBarsPadding()
+        .navigationBarsPadding()
+        .imePadding()
         .padding(14.dp),
       contentAlignment = Alignment.Center
     ) {
+      Box(
+        modifier = Modifier
+          .matchParentSize()
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onDismiss
+          )
+      )
       Column(
         modifier = Modifier
           .fillMaxWidth()
@@ -896,7 +910,6 @@ fun PersonaCalendarDialog(
           .clip(RoundedCornerShape(6.dp))
           .background(cardBg)
           .border(2.dp, p3DialogAccent, RoundedCornerShape(6.dp))
-          .verticalScroll(rememberScrollState())
           .padding(14.dp)
           .testTag("calendar_modal_root")
       ) {
@@ -953,6 +966,12 @@ fun PersonaCalendarDialog(
         HorizontalDivider(color = p3DialogAccent.copy(alpha = 0.35f))
         Spacer(modifier = Modifier.height(8.dp))
 
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f, fill = false)
+            .verticalScroll(rememberScrollState())
+        ) {
         // Month switcher
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -1454,8 +1473,9 @@ fun PersonaCalendarDialog(
         Spacer(modifier = Modifier.height(8.dp))
 
         // Daily Schedule (all 7 periods)
+        val activePeriodTitle = currentPeriod.titleFor(palette.mode).uppercase()
         Text(
-          text = "DAILY TIME PERIODS · NOW $clockStr (${currentPeriod.title.uppercase()})",
+          text = "DAILY TIME PERIODS · NOW $clockStr ($activePeriodTitle)",
           style = TextStyle(
             fontFamily = AntonFontFamily,
             fontSize = 13.sp,
@@ -1466,22 +1486,24 @@ fun PersonaCalendarDialog(
         Spacer(modifier = Modifier.height(6.dp))
 
         val scheduleRows = listOf(
-          Triple(DayPeriod.DARK_HOUR, "12:00 AM – 12:59 AM", "Midnight Strike"),
-          Triple(DayPeriod.EARLY_MORNING, "1:00 AM – 8:59 AM", "Before Class"),
-          Triple(DayPeriod.MORNING, "9:00 AM – 11:59 AM", "Morning Block"),
-          Triple(DayPeriod.LUNCH_TIME, "12:00 PM – $lunchEndLabel", "Midday Break"),
-          Triple(DayPeriod.AFTER_SCHOOL, "$afterSchoolLabel – 4:59 PM", "Custom Start"),
-          Triple(DayPeriod.EVENING, "5:00 PM – 8:59 PM", "Dorm / Social"),
-          Triple(DayPeriod.LATE_NIGHT, "9:00 PM – 11:59 PM", "Night Studies")
+          DayPeriod.DARK_HOUR to "12:00 AM – 12:59 AM",
+          DayPeriod.EARLY_MORNING to "1:00 AM – 8:59 AM",
+          DayPeriod.MORNING to "9:00 AM – 11:59 AM",
+          DayPeriod.LUNCH_TIME to "12:00 PM – $lunchEndLabel",
+          DayPeriod.AFTER_SCHOOL to "$afterSchoolLabel – 4:59 PM",
+          DayPeriod.EVENING to "5:00 PM – 8:59 PM",
+          DayPeriod.LATE_NIGHT to "9:00 PM – 11:59 PM"
         )
 
-        scheduleRows.forEach { (periodItem, rangeText, tagNote) ->
+        scheduleRows.forEach { (periodItem, rangeText) ->
           val active = periodItem == currentPeriod
+          val isP3DarkHourRow = palette.mode == PersonaThemeMode.P3 && periodItem == DayPeriod.DARK_HOUR
           val rowTint = when {
-            active && periodItem == DayPeriod.DARK_HOUR -> Color(0xFF56FF7A)
+            active && isP3DarkHourRow -> Color(0xFF56FF7A)
             active -> p3DialogAccent
             else -> cardMuted
           }
+          val tagNote = periodItem.scheduleNoteFor(palette.mode, "Custom Start")
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -1499,12 +1521,12 @@ fun PersonaCalendarDialog(
                 Icon(
                   imageVector = Icons.Default.NightsStay,
                   contentDescription = null,
-                  tint = if (active) Color(0xFF56FF7A) else cardMuted,
+                  tint = if (active && isP3DarkHourRow) Color(0xFF56FF7A) else rowTint,
                   modifier = Modifier.size(13.dp)
                 )
               }
               Text(
-                text = periodItem.title,
+                text = periodItem.titleFor(palette.mode),
                 style = TextStyle(
                   fontFamily = PlusJakartaFontFamily,
                   fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
@@ -1524,30 +1546,6 @@ fun PersonaCalendarDialog(
             )
           }
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Quick Preview Triggers
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          PersonaCtaButton(
-            text = "DARK HOUR (00:00)",
-            onClick = onPreviewDarkHour,
-            backgroundColor = Color(0xFF0A4D18),
-            contentColor = Color(0xFF56FF7A),
-            testTag = "calendar_preview_dark_hour",
-            modifier = Modifier.weight(1f)
-          )
-          PersonaCtaButton(
-            text = "DAY TRANSITION",
-            onClick = { onPreviewDayTransition(selectedInspectDate) },
-            backgroundColor = Color(0xFF0047A8),
-            contentColor = Color.White,
-            testTag = "calendar_preview_day_transition",
-            modifier = Modifier.weight(1f)
-          )
         }
       }
     }

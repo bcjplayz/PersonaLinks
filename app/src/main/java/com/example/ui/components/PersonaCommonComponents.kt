@@ -83,7 +83,6 @@ import com.example.ui.theme.P4Accent
 import com.example.ui.theme.P4Ink
 import com.example.ui.theme.P4RainbowColors
 import com.example.ui.theme.P5Accent
-import com.example.ui.theme.P5RansomFontPool
 import com.example.ui.theme.PlayfairFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
 import kotlinx.coroutines.delay
@@ -353,133 +352,51 @@ fun P3RListBackdrop(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
-          val floatX = sin(driftPhase * 2.0 * PI).toFloat() * 8.dp.toPx()
-          val floatY = sin((driftPhase + 0.35f) * 2.0 * PI).toFloat() * 8.dp.toPx()
+          val subtleShift = sin(driftPhase * 2.0 * PI).toFloat() * 4.dp.toPx()
 
-          // 1. Vibrant crimson Phantom left-to-right gradient (matching Image 1 Camp Menu)
+          // 1. Clean Persona 5 Royal deep crimson backdrop gradient
           drawRect(
             brush = Brush.linearGradient(
-              colors = listOf(Color(0xFFE60012), Color(0xFFA8000D), Color(0xFF3E0005)),
+              colors = listOf(Color(0xFFC40010), Color(0xFF82000B), Color(0xFF280005)),
               start = Offset(0f, 0f),
               end = Offset(w, h)
             )
           )
 
-          // Faint vertical velvet/crimson hallway perspective bars on left
-          val barW = 24.dp.toPx()
-          var bx = 10.dp.toPx()
-          while (bx < w * 0.45f) {
-            drawRect(
-              color = Color.Black.copy(alpha = 0.22f),
-              topLeft = Offset(bx, 0f),
-              size = Size(barW * 0.38f, h)
-            )
-            bx += barW
-          }
-
-          // 2. Right-side concentric black & off-white star-tunnel rings (clipped inside content backdrop)
-          val starOrigin = Offset(w * 0.96f + floatX * 0.35f, h * 0.60f + floatY * 0.3f)
-          for (ring in 8 downTo 1) {
-            val isWhiteRing = ring % 2 == 0
-            drawP5SpikyBurst(
-              center = starOrigin,
-              outerRadius = ring * 34.dp.toPx(),
-              innerRadius = ring * 18.dp.toPx(),
-              points = 5,
-              rotationDeg = -18f + (if (ring % 2 == 0) 1f else -1f) * pulsePhase * 2.5f,
-              color = if (isWhiteRing) Color(0xFFECECF2) else Color(0xFF0A0A0D)
-            )
-          }
-
-          // 3. Diagonal stark black Phantom comic polygon slicing center
-          val blackSweep = Path().apply {
-            moveTo(w * 0.22f, 0f)
-            lineTo(w * 0.72f, 0f)
-            lineTo(w * 0.58f, h * 0.34f)
-            lineTo(w * 0.86f, h * 0.74f)
-            lineTo(w * 0.64f, h)
-            lineTo(w * 0.08f, h)
+          // 2. Single clean dark obsidian diagonal geometric sweep for foreground contrast
+          val darkSweep = Path().apply {
+            moveTo(w * 0.62f, 0f)
+            lineTo(w, 0f)
+            lineTo(w, h)
+            lineTo(w * 0.14f, h)
             close()
           }
-          drawPath(blackSweep, color = Color(0xFF07070A).copy(alpha = 0.96f))
+          drawPath(darkSweep, color = Color(0xFF0B0B10).copy(alpha = 0.88f))
 
-          // 4. White cut-paper jagged slash & red comic lightning hand accent (Image 1 center)
-          val whiteCutout = Path().apply {
-            moveTo(w * 0.16f, h * 0.02f)
-            lineTo(w * 0.42f, h * 0.06f)
-            lineTo(w * 0.30f, h * 0.92f)
-            lineTo(w * 0.05f, h * 0.86f)
-            close()
-          }
-          drawPath(whiteCutout, color = Color(0xFFF4F4F8).copy(alpha = 0.92f))
-
-          val redSlashAccent = Path().apply {
-            moveTo(w * 0.52f, h * 0.16f + floatY * 0.3f)
-            lineTo(w * 0.65f, h * 0.06f + floatY * 0.3f)
-            lineTo(w * 0.38f, h * 0.52f + floatY * 0.3f)
-            lineTo(w * 0.54f, h * 0.58f + floatY * 0.3f)
-            lineTo(w * 0.24f, h * 0.76f + floatY * 0.3f)
-            close()
-          }
-          drawPath(redSlashAccent, color = P5Accent.copy(alpha = 0.90f))
-
-          // 5. Crisp white halftone dot cluster in upper-right-center (Image 1 Joker halftone aura)
-          val dotStartX = w * 0.48f
-          val dotStartY = h * 0.04f
-          val dotStep = 12.dp.toPx()
-          for (row in 0..7) {
-            for (col in 0..6) {
-              val distNorm = (row + col) / 13f
-              val dotRadius = (4.2.dp.toPx() * (1f - distNorm * 0.72f)).coerceAtLeast(1.dp.toPx())
-              drawCircle(
-                color = Color.White.copy(alpha = (0.78f - distNorm * 0.55f).coerceAtLeast(0.12f)),
-                radius = dotRadius,
-                center = Offset(dotStartX + col * dotStep - row * 3.dp.toPx(), dotStartY + row * dotStep)
-              )
-            }
-          }
-
-          // 6. Slanted "CaMP & MaiN" + "01" kinetic watermark tags on right
-          val campMark = textMeasurer.measure(
-            text = "01",
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = (minOf(w, h) * 0.22f / density).sp,
-              color = Color.Black.copy(alpha = 0.22f)
-            ),
-            maxLines = 1
+          // 3. Subtle crisp diagonal accent edge separating crimson & dark planes
+          drawLine(
+            color = P5Accent.copy(alpha = 0.55f),
+            start = Offset(w * 0.62f, 0f),
+            end = Offset(w * 0.14f, h),
+            strokeWidth = 3.dp.toPx()
           )
-          rotate(degrees = 11f, pivot = Offset(w * 0.84f, h * 0.36f)) {
-            drawText(
-              campMark,
-              topLeft = Offset(
-                w * 0.84f - campMark.size.width / 2f,
-                h * 0.36f - campMark.size.height / 2f
-              )
-            )
-          }
-
-          val commandMark = textMeasurer.measure(
-            text = "CoMMaND",
-            style = TextStyle(
-              fontFamily = AntonFontFamily,
-              fontStyle = FontStyle.Italic,
-              fontSize = (minOf(w, h) * 0.095f / density).sp,
-              letterSpacing = 1.sp,
-              color = Color.White.copy(alpha = 0.16f)
-            ),
-            maxLines = 1
+          drawLine(
+            color = Color.White.copy(alpha = 0.14f),
+            start = Offset(w * 0.62f + 4.dp.toPx(), 0f),
+            end = Offset(w * 0.14f + 4.dp.toPx(), h),
+            strokeWidth = 1.dp.toPx()
           )
-          rotate(degrees = -14f, pivot = Offset(w * 0.58f, h * 0.86f)) {
-            drawText(
-              commandMark,
-              topLeft = Offset(
-                w * 0.58f - commandMark.size.width / 2f,
-                h * 0.86f - commandMark.size.height / 2f
-              )
-            )
-          }
+
+          // 4. Low-contrast subtle Phantom star emblem in bottom-right corner
+          val starOrigin = Offset(w * 0.86f, h * 0.84f + subtleShift * 0.4f)
+          drawP5SpikyBurst(
+            center = starOrigin,
+            outerRadius = 110.dp.toPx(),
+            innerRadius = 56.dp.toPx(),
+            points = 5,
+            rotationDeg = -14f + pulsePhase * 1.5f,
+            color = Color.White.copy(alpha = 0.05f)
+          )
         }
       }
     }
@@ -610,37 +527,27 @@ fun PersonaSectionHeader(
         }
       }
       PersonaThemeMode.P5 -> {
-        // Slanted ransom-note black/red tag matching "CaMP & MaiN / CoMMaND SeLecT"
-        Box(
+        Row(
           modifier = Modifier
-            .graphicsLayer { rotationZ = -2.4f }
-            .shadow(4.dp)
-            .background(Color.Black)
-            .border(2.dp, Color.White)
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFF0D0D12))
+            .border(1.8.dp, Color.White, RoundedCornerShape(4.dp))
+            .padding(end = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            Box(
-              modifier = Modifier
-                .background(P5Accent)
-                .border(1.dp, Color.White)
-                .padding(horizontal = 5.dp, vertical = 1.dp)
-            ) {
-              Text(
-                text = "★",
-                style = TextStyle(fontSize = 12.sp, color = Color.White)
-              )
-            }
-            P5RansomTitle(
-              text = title,
-              fontSizeSp = 22f,
-              baseColor = Color.White,
-              accentBoxColor = P5Accent
-            )
-          }
+          Box(
+            modifier = Modifier
+              .width(6.dp)
+              .height(34.dp)
+              .background(P5Accent)
+          )
+          P5RansomTitle(
+            text = title,
+            fontSizeSp = 22f,
+            baseColor = Color.White,
+            accentBoxColor = P5Accent
+          )
         }
       }
     }
@@ -670,66 +577,28 @@ fun P5RansomTitle(
   accentBoxColor: Color = P5Accent,
   modifier: Modifier = Modifier
 ) {
-  val fontPool = P5RansomFontPool
-  Row(
-    modifier = modifier,
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(2.dp)
-  ) {
-    text.forEachIndexed { idx, ch ->
-      if (ch == ' ') {
-        Spacer(modifier = Modifier.width(5.dp))
-      } else {
-        val isAccentTile = idx == 0 || (idx > 2 && ch.isLetter() && idx % 5 == 0)
-        val tilt = when (idx % 4) {
-          0 -> -4f
-          1 -> 2.5f
-          2 -> -2f
-          else -> 3.5f
-        }
-        val chosenFont = fontPool[idx % fontPool.size]
-        val isMixedLower = ch.isLetter() && (idx % 4 == 1 || idx % 7 == 3)
-        val displayChar = if (text.any { it.isLowerCase() }) {
-          ch.toString()
-        } else if (isMixedLower) {
-          ch.lowercase()
-        } else {
-          ch.uppercase()
-        }
-
-        Box(
-          modifier = Modifier
-            .graphicsLayer { rotationZ = tilt }
-            .then(
-              if (isAccentTile) {
-                Modifier
-                  .background(accentBoxColor)
-                  .padding(horizontal = 4.dp, vertical = 1.dp)
-              } else {
-                Modifier.padding(horizontal = 0.5.dp)
-              }
-            )
-        ) {
-          Text(
-            text = displayChar,
-            style = TextStyle(
-              fontFamily = chosenFont,
-              fontWeight = FontWeight.Black,
-              fontStyle = if (idx % 3 == 1) FontStyle.Italic else FontStyle.Normal,
-              fontSize = (if (isAccentTile) fontSizeSp else fontSizeSp - 0.5f).sp,
-              lineHeight = (fontSizeSp + 2f).sp,
-              color = if (isAccentTile) Color.White else baseColor,
-              shadow = Shadow(
-                color = Color.Black,
-                offset = Offset(2f, 2f),
-                blurRadius = 1f
-              )
-            )
-          )
-        }
-      }
-    }
-  }
+  // Clean Persona 5 Royal Libre Franklin Black italic display header (replaces noisy ransom-note letter boxes)
+  val cleanDisplay = remember(text) { text.trim().uppercase() }
+  Text(
+    text = cleanDisplay,
+    style = TextStyle(
+      fontFamily = LibreFranklinFontFamily,
+      fontWeight = FontWeight.Black,
+      fontStyle = FontStyle.Italic,
+      fontSize = fontSizeSp.sp,
+      lineHeight = (fontSizeSp + 3f).sp,
+      letterSpacing = 0.6.sp,
+      color = baseColor,
+      shadow = Shadow(
+        color = if (baseColor == Color.Black) accentBoxColor.copy(alpha = 0.25f) else Color.Black,
+        offset = Offset(2f, 2f),
+        blurRadius = 1f
+      )
+    ),
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+    modifier = modifier
+  )
 }
 
 @Composable
@@ -1145,17 +1014,15 @@ private fun P5ConfidantRowCard(
   val jaggedShape = remember(notchPx) { rememberP5JaggedBarShape(notchPx) }
 
   val cardTiltZ by animateFloatAsState(
-    targetValue = if (isReversed) 172f else -7.5f,
+    targetValue = if (isReversed) 174f else -5.5f,
     animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
     label = "p5_card_flip"
   )
 
-  val rowTilt = if (staggerIndex % 2 == 0) -1.2f else -0.4f
-
   val topBg = when {
     isReversed -> Color(0xFF140205)
     isMax -> P5Accent
-    else -> Color(0xFF16151B)
+    else -> Color(0xFF15151C)
   }
   val bottomBg = when {
     isReversed -> Color(0xFFB91C1C)
@@ -1164,12 +1031,11 @@ private fun P5ConfidantRowCard(
   }
   val arcanaColor = when {
     isReversed -> Color(0xFFFF7A84)
-    isMax -> Color.White
     else -> Color.White
   }
   val rankNumColor = when {
     isReversed -> Color(0xFFFF2B38)
-    isMax -> Color(0xFFFFE600)
+    isMax -> Color(0xFFFFD600)
     else -> Color.White
   }
   val bottomTextColor = when {
@@ -1187,7 +1053,7 @@ private fun P5ConfidantRowCard(
     val cleanRole = link.role.trim()
     when {
       cleanRole.isBlank() || cleanRole.equals("Companion", ignoreCase = true) || cleanRole.equals(cleanName, ignoreCase = true) -> cleanName
-      else -> "$cleanName  //  $cleanRole"
+      else -> "$cleanName · $cleanRole"
     }
   }
 
@@ -1197,8 +1063,7 @@ private fun P5ConfidantRowCard(
       .heightIn(min = 74.dp)
       .graphicsLayer {
         alpha = enterProgress.coerceIn(0f, 1f)
-        translationX = (1f - enterProgress) * -32f
-        rotationZ = rowTilt
+        translationX = (1f - enterProgress) * -28f
         scaleX = pressScale
         scaleY = pressScale
       }
@@ -1212,15 +1077,15 @@ private fun P5ConfidantRowCard(
       .padding(vertical = 3.dp)
       .testTag("social_link_card_${link.id}")
   ) {
-    // Hard black comic offset shadow + jagged strip
+    val cardShape = RoundedCornerShape(4.dp)
     Column(
       modifier = Modifier
         .fillMaxWidth()
         .align(Alignment.CenterStart)
         .padding(start = 24.dp)
-        .shadow(6.dp, jaggedShape)
-        .clip(jaggedShape)
-        .border(2.dp, borderCol, jaggedShape)
+        .shadow(5.dp, cardShape)
+        .clip(cardShape)
+        .border(1.8.dp, borderCol, cardShape)
     ) {
       // Top black/red strip: Arcana name + huge slanted Rank on right
       Row(

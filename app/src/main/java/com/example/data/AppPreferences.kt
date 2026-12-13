@@ -37,6 +37,24 @@ class AppPreferences(context: Context) {
       prefs.edit().putString(KEY_CUSTOM_DEADLINES, value).apply()
     }
 
+  var developerSettingsEnabled: Boolean
+    get() = prefs.getBoolean(KEY_DEVELOPER_SETTINGS_ENABLED, false)
+    set(value) {
+      prefs.edit().putBoolean(KEY_DEVELOPER_SETTINGS_ENABLED, value).apply()
+    }
+
+  var simulatedHourOverride: Int
+    get() = prefs.getInt(KEY_SIMULATED_HOUR_OVERRIDE, -1).coerceIn(-1, 23)
+    set(value) {
+      prefs.edit().putInt(KEY_SIMULATED_HOUR_OVERRIDE, value.coerceIn(-1, 23)).apply()
+    }
+
+  var forceDayTransitionOnResume: Boolean
+    get() = prefs.getBoolean(KEY_FORCE_DAY_TRANSITION_ON_RESUME, false)
+    set(value) {
+      prefs.edit().putBoolean(KEY_FORCE_DAY_TRANSITION_ON_RESUME, value).apply()
+    }
+
   companion object {
     private const val PREFS_NAME = "slink_ui_prefs"
     private const val KEY_ALLOW_DUPLICATE_ARCANA = "allow_duplicate_arcana"
@@ -44,6 +62,9 @@ class AppPreferences(context: Context) {
     private const val KEY_LAST_DAY_TRANSITION_DATE = "last_day_transition_date_key"
     private const val KEY_LAST_MIDNIGHT_DATE = "last_midnight_overlay_date_key"
     private const val KEY_CUSTOM_DEADLINES = "custom_calendar_deadlines_json"
+    private const val KEY_DEVELOPER_SETTINGS_ENABLED = "developer_settings_enabled"
+    private const val KEY_SIMULATED_HOUR_OVERRIDE = "simulated_hour_override"
+    private const val KEY_FORCE_DAY_TRANSITION_ON_RESUME = "force_day_transition_on_resume"
 
     const val DEFAULT_AFTER_SCHOOL_START_MIN = 13 * 60 // 1:00 PM
     const val MIN_AFTER_SCHOOL_START_MIN = 13 * 60     // 1:00 PM

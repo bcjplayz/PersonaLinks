@@ -205,7 +205,7 @@ fun PersonaHeaderBar(
               }
             }
             Text(
-              text = "${period.title.uppercase()} // $clockStr",
+              text = "${period.titleFor(palette.mode).uppercase()} // $clockStr",
               style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
@@ -392,9 +392,9 @@ private fun P5RoyalHeaderBar(
               )
             }
 
-            // Period & live clock beneath weekday cutout (compact so it never collides with diagonal stripe)
+            // Period & live clock beneath weekday cutout (uses Midnight Channel in P5)
             Text(
-              text = "${period.title} · $clockStr",
+              text = "${period.titleFor(PersonaThemeMode.P5)} · $clockStr",
               style = TextStyle(
                 fontFamily = LibreFranklinFontFamily,
                 fontWeight = FontWeight.Bold,
@@ -762,7 +762,7 @@ private fun P3ReloadHeaderBar(
               }
 
               Text(
-                text = period.title,
+                text = period.titleFor(PersonaThemeMode.P3),
                 style = TextStyle(
                   fontFamily = PlusJakartaFontFamily,
                   fontWeight = FontWeight.ExtraBold,

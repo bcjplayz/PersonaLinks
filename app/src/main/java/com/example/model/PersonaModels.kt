@@ -41,7 +41,22 @@ enum class DayPeriod(val title: String) {
   AFTER_SCHOOL("After School"),
   EVENING("Evening"),
   LATE_NIGHT("Late Night"),
-  DARK_HOUR("Dark Hour")
+  DARK_HOUR("Dark Hour");
+
+  fun titleFor(mode: PersonaThemeMode): String = when {
+    this == DARK_HOUR && mode != PersonaThemeMode.P3 -> "Midnight Channel"
+    else -> title
+  }
+
+  fun scheduleNoteFor(mode: PersonaThemeMode, customAfterSchoolNote: String): String = when (this) {
+    DARK_HOUR -> if (mode == PersonaThemeMode.P3) "Midnight Strike" else "Midnight Hour"
+    EARLY_MORNING -> "Before Class"
+    MORNING -> "Morning Block"
+    LUNCH_TIME -> "Midday Break"
+    AFTER_SCHOOL -> customAfterSchoolNote
+    EVENING -> "Evening / Social"
+    LATE_NIGHT -> "Night Studies"
+  }
 }
 
 data class ArcanaDefinition(

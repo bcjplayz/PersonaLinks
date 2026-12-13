@@ -142,7 +142,16 @@ class PersonaViewModel(
   private val _afterSchoolStartMinutes = MutableStateFlow(appPreferences.afterSchoolStartMinutes)
   val afterSchoolStartMinutes: StateFlow<Int> = _afterSchoolStartMinutes.asStateFlow()
 
-  private val _currentClockDate = MutableStateFlow(Date())
+  private val _developerSettingsEnabled = MutableStateFlow(appPreferences.developerSettingsEnabled)
+  val developerSettingsEnabled: StateFlow<Boolean> = _developerSettingsEnabled.asStateFlow()
+
+  private val _simulatedHourOverride = MutableStateFlow(appPreferences.simulatedHourOverride)
+  val simulatedHourOverride: StateFlow<Int> = _simulatedHourOverride.asStateFlow()
+
+  private val _forceDayTransitionOnResume = MutableStateFlow(appPreferences.forceDayTransitionOnResume)
+  val forceDayTransitionOnResume: StateFlow<Boolean> = _forceDayTransitionOnResume.asStateFlow()
+
+  private val _currentClockDate = MutableStateFlow(resolveEffectiveDate(Date(), appPreferences.simulatedHourOverride))
   val currentClockDate: StateFlow<Date> = _currentClockDate.asStateFlow()
 
   private val _darkHourStrikeActive = MutableStateFlow(false)
@@ -174,20 +183,30 @@ class PersonaViewModel(
     refreshCalendarReminders()
     viewModelScope.launch {
       while (isActive) {
-        val now = Date()
-        _currentClockDate.value = now
-        val dateKey = LunarClockHelper.dateKeyFor(now)
+        val rawNow = Date()
+        val effectiveNow = resolveEffectiveDate(rawNow, _simulatedHourOverride.value)
+        _currentClockDate.value = effectiveNow
+        val dateKey = LunarClockHelper.dateKeyFor(rawNow)
         if (lastCalendarDateKey != null && lastCalendarDateKey != dateKey) {
-          refreshCalendarReminders(now)
+          refreshCalendarReminders(rawNow)
         }
         lastCalendarDateKey = dateKey
         if (isForeground) {
-          evaluateMidnightStrike(now)
+          evaluateMidnightStrike(rawNow)
         }
         val millisIntoSec = System.currentTimeMillis() % 1000L
         delay((1000L - millisIntoSec).coerceIn(200L, 1000L))
       }
     }
+  }
+
+  private fun resolveEffectiveDate(base: Date, overrideHour: Int): Date {
+    if (overrideHour !in 0..23) return base
+    return Calendar.getInstance().apply {
+      time = base
+      set(Calendar.HOUR_OF_DAY, overrideHour)
+      set(Calendar.MINUTE, 15)
+    }.time
   }
 
   val themeMode: StateFlow<PersonaThemeMode> = repository.observeUserSettings(currentUserId)
@@ -878,6 +897,58 @@ class PersonaViewModel(
     showToast("AFTER SCHOOL SET TO ${LunarClockHelper.formatMinutesAsClock(clamped)}")
   }
 
+  fun setDeveloperSettingsEnabled(enabled: Boolean) {
+    soundEngine.playUiSwitch()
+    appPreferences.developerSettingsEnabled = enabled
+    _developerSettingsEnabled.value = enabled
+    if (!enabled && _simulatedHourOverride.value >= 0) {
+      appPreferences.simulatedHourOverride = -1
+      _simulatedHourOverride.value = -1
+      _currentClockDate.value = Date()
+    }
+    showToast(if (enabled) "DEVELOPER SETTINGS UNLOCKED" else "DEVELOPER SETTINGS HIDDEN")
+  }
+
+  fun setSimulatedHourOverride(hour24: Int) {
+    val clamped = hour24.coerceIn(-1, 23)
+    soundEngine.playUiSwitch()
+    appPreferences.simulatedHourOverride = clamped
+    _simulatedHourOverride.value = clamped
+    val effective = resolveEffectiveDate(Date(), clamped)
+    _currentClockDate.value = effective
+    val periodTitle = LunarClockHelper.currentPeriodAndClock(effective, _afterSchoolStartMinutes.value)
+      .first
+      .titleFor(themeMode.value)
+    showToast(if (clamped < 0) "LIVE SYSTEM CLOCK RESTORED" else "SIMULATED: ${periodTitle.uppercase()}")
+  }
+
+  fun setForceDayTransitionOnResume(enabled: Boolean) {
+    soundEngine.playUiSwitch()
+    appPreferences.forceDayTransitionOnResume = enabled
+    _forceDayTransitionOnResume.value = enabled
+  }
+
+  fun resetDailyOverlayLocks() {
+    soundEngine.playUiPress()
+    appPreferences.lastDayTransitionDateKey = null
+    appPreferences.lastMidnightOverlayDateKey = null
+    showToast("DAILY OVERLAY LOCKS RESET")
+  }
+
+  fun triggerStatPulsePreview() {
+    val defs = SocialStatsCatalog.definitionsFor(themeMode.value)
+    val firstStat = defs.firstOrNull()?.name ?: return
+    pulseCounter += 1L
+    _lastStatPulse.value = StatPulseEffect(
+      token = pulseCounter,
+      statNames = setOf(firstStat),
+      pointsAdded = 3,
+      leveledUp = true
+    )
+    soundEngine.playStatTrain(leveledUp = true, isNowMax = false)
+    showToast("STAT PULSE PREVIEW (+3)")
+  }
+
   fun openCalendarModal() {
     soundEngine.playMenuOpen()
     _calendarModalVisible.value = true
@@ -935,6 +1006,9 @@ class PersonaViewModel(
   }
 
   private fun evaluateMidnightStrike(now: Date) {
+    // Dark Hour 00:00 strike belongs strictly to Persona 3 mode
+    if (themeMode.value != PersonaThemeMode.P3) return
+
     val cal = Calendar.getInstance().apply { time = now }
     val hour24 = cal.get(Calendar.HOUR_OF_DAY)
     val minute = cal.get(Calendar.MINUTE)
@@ -961,8 +1035,9 @@ class PersonaViewModel(
     val cal = Calendar.getInstance().apply { time = now }
     val hour24 = cal.get(Calendar.HOUR_OF_DAY)
     val todayKey = LunarClockHelper.dateKeyFor(now)
+    val forcedByDev = _developerSettingsEnabled.value && _forceDayTransitionOnResume.value
     // Only play after the user opens the app after 1:00 AM that day (outside Dark Hour)
-    if (hour24 >= 1 && appPreferences.lastDayTransitionDateKey != todayKey && !_darkHourStrikeActive.value) {
+    if ((forcedByDev || (hour24 >= 1 && appPreferences.lastDayTransitionDateKey != todayKey)) && !_darkHourStrikeActive.value) {
       appPreferences.lastDayTransitionDateKey = todayKey
       triggerDayTransition(now)
     }
@@ -1012,7 +1087,7 @@ class PersonaViewModel(
     soundEngine.setAppForeground(foreground)
     if (foreground) {
       val now = Date()
-      _currentClockDate.value = now
+      _currentClockDate.value = resolveEffectiveDate(now, _simulatedHourOverride.value)
       evaluateMidnightStrike(now)
       evaluateAfterOneAmDayTransition(now)
       refreshCalendarReminders(now)

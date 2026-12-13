@@ -37,11 +37,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.PersonaThemeMode
 import com.example.ui.components.PersonaCtaButton
 import com.example.ui.components.PersonaSectionHeader
 import com.example.ui.theme.AntonFontFamily
+import com.example.ui.theme.ArsenalFontFamily
+import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P3OnAccent
@@ -50,6 +53,7 @@ import com.example.ui.theme.P4Ink
 import com.example.ui.theme.P5Accent
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.SeverDangerRed
+import java.util.Date
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -61,6 +65,11 @@ fun SystemSettingsScreen(
   romanceRouteEnabled: Boolean,
   allowDuplicateArcana: Boolean,
   afterSchoolStartMinutes: Int,
+  developerSettingsEnabled: Boolean,
+  simulatedHourOverride: Int,
+  forceDayTransitionOnResume: Boolean,
+  currentClockDate: Date,
+  activeBondCount: Int,
   userEmail: String?,
   onSelectTheme: (PersonaThemeMode) -> Unit,
   onToggleSfx: (Boolean) -> Unit,
@@ -68,8 +77,16 @@ fun SystemSettingsScreen(
   onToggleRomanceRoute: (Boolean) -> Unit,
   onToggleAllowDuplicateArcana: (Boolean) -> Unit,
   onUpdateAfterSchoolStartMinutes: (Int) -> Unit,
+  onToggleDeveloperSettings: (Boolean) -> Unit,
+  onSelectSimulatedHour: (Int) -> Unit,
+  onToggleForceDayTransition: (Boolean) -> Unit,
   onPreviewDarkHour: () -> Unit,
   onPreviewDayTransition: () -> Unit,
+  onPreviewTimeTransition: () -> Unit,
+  onPreviewContractAwakening: () -> Unit,
+  onPreviewStatPulse: () -> Unit,
+  onResetDailyLocks: () -> Unit,
+  onForceCalendarSync: () -> Unit,
   onLoadAudioClick: () -> Unit,
   onPreviewAudioClick: () -> Unit,
   onClearAudioClick: () -> Unit,
@@ -275,35 +292,17 @@ fun SystemSettingsScreen(
 
           Spacer(modifier = Modifier.height(10.dp))
           Text(
-            text = "Dark Hour (12:00 AM – 12:59 AM) strikes automatically at midnight. Day Transitions play once per day when opening the app after 1:00 AM.",
+            text = if (activeTheme == PersonaThemeMode.P3) {
+              "Dark Hour (12:00 AM – 12:59 AM) strikes automatically at midnight. Day Transitions play once per day when opening the app after 1:00 AM."
+            } else {
+              "Midnight Channel runs 12:00 AM – 12:59 AM. Day Transitions play once per day when opening the app after 1:00 AM."
+            },
             style = MaterialTheme.typography.bodySmall.copy(
               color = palette.textMuted,
               fontSize = 11.sp,
               lineHeight = 16.sp
             )
           )
-          Spacer(modifier = Modifier.height(8.dp))
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            PersonaCtaButton(
-              text = "TEST DARK HOUR",
-              onClick = onPreviewDarkHour,
-              backgroundColor = Color(0xFF0A4D18),
-              contentColor = Color(0xFF56FF7A),
-              testTag = "btn_test_dark_hour",
-              modifier = Modifier.weight(1f)
-            )
-            PersonaCtaButton(
-              text = "TEST DAY SCREEN",
-              onClick = onPreviewDayTransition,
-              backgroundColor = Color(0xFF0047A8),
-              contentColor = Color.White,
-              testTag = "btn_test_day_transition",
-              modifier = Modifier.weight(1f)
-            )
-          }
         }
       }
 
@@ -410,7 +409,229 @@ fun SystemSettingsScreen(
         }
       }
 
-      // 4. Account Card
+      // 4. Developer Settings Card (manually enabled)
+      item {
+        SystemCardSection(title = "DEVELOPER SETTINGS") {
+          AudioToggleRow(
+            title = "Developer Mode",
+            subtitle = "Off by default. Unlock animation tests, time-of-day overrides, and clock diagnostics.",
+            checked = developerSettingsEnabled,
+            onCheckedChange = onToggleDeveloperSettings
+          )
+
+          if (developerSettingsEnabled) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+              text = "ANIMATION & SEQUENCE TESTS",
+              style = TextStyle(
+                fontFamily = if (activeTheme == PersonaThemeMode.P5) LibreFranklinFontFamily else AntonFontFamily,
+                fontWeight = FontWeight.Black,
+                fontSize = 12.5.sp,
+                letterSpacing = 0.6.sp,
+                color = palette.textMain
+              )
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              PersonaCtaButton(
+                text = "TEST DARK HOUR",
+                onClick = onPreviewDarkHour,
+                backgroundColor = Color(0xFF0A4D18),
+                contentColor = Color(0xFF56FF7A),
+                testTag = "btn_test_dark_hour",
+                modifier = Modifier.weight(1f)
+              )
+              PersonaCtaButton(
+                text = "TEST DAY SCREEN",
+                onClick = onPreviewDayTransition,
+                backgroundColor = Color(0xFF0047A8),
+                contentColor = Color.White,
+                testTag = "btn_test_day_transition",
+                modifier = Modifier.weight(1f)
+              )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              PersonaCtaButton(
+                text = "TEST TIME SLASH",
+                onClick = onPreviewTimeTransition,
+                backgroundColor = palette.cardBackground,
+                contentColor = palette.textMain,
+                testTag = "btn_test_time_slash",
+                modifier = Modifier.weight(1f)
+              )
+              PersonaCtaButton(
+                text = "TEST AWAKENING",
+                onClick = onPreviewContractAwakening,
+                backgroundColor = palette.cardBackground,
+                contentColor = palette.textMain,
+                testTag = "btn_test_awakening",
+                modifier = Modifier.weight(1f)
+              )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            PersonaCtaButton(
+              text = "TEST STAT PULSE (+3)",
+              onClick = onPreviewStatPulse,
+              backgroundColor = palette.accentMain,
+              contentColor = palette.onAccent,
+              testTag = "btn_test_stat_pulse"
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+              text = "TIME OF DAY SIMULATION",
+              style = TextStyle(
+                fontFamily = if (activeTheme == PersonaThemeMode.P5) LibreFranklinFontFamily else AntonFontFamily,
+                fontWeight = FontWeight.Black,
+                fontSize = 12.5.sp,
+                letterSpacing = 0.6.sp,
+                color = palette.textMain
+              )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            val midnightChipLabel = if (activeTheme == PersonaThemeMode.P3) {
+              "12 AM (Dark Hour)"
+            } else {
+              "12 AM (Midnight Ch.)"
+            }
+            val hourSlots = listOf(
+              -1 to "Live Clock",
+              0 to midnightChipLabel,
+              7 to "7 AM (Early AM)",
+              10 to "10 AM (Morning)",
+              12 to "12 PM (Lunch)",
+              15 to "3 PM (After School)",
+              18 to "6 PM (Evening)",
+              22 to "10 PM (Late Night)"
+            )
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              hourSlots.forEach { (hourVal, label) ->
+                val selected = simulatedHourOverride == hourVal
+                Box(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (selected) palette.accentMain else palette.inputBg)
+                    .border(
+                      1.5.dp,
+                      if (selected) palette.accentMain else palette.borderColor.copy(alpha = 0.55f),
+                      RoundedCornerShape(4.dp)
+                    )
+                    .clickable(role = Role.Button) {
+                      onSelectSimulatedHour(hourVal)
+                    }
+                    .minimumInteractiveComponentSize()
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("dev_sim_hour_$hourVal"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = label,
+                    style = TextStyle(
+                      fontFamily = PlusJakartaFontFamily,
+                      fontWeight = FontWeight.ExtraBold,
+                      fontSize = 11.sp,
+                      color = if (selected) palette.onAccent else palette.textMain
+                    )
+                  )
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            AudioToggleRow(
+              title = "Force Day Screen on Resume",
+              subtitle = "Plays the Day Transition screen every time you return to the app.",
+              checked = forceDayTransitionOnResume,
+              onCheckedChange = onToggleForceDayTransition
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              PersonaCtaButton(
+                text = "RESET DAILY LOCKS",
+                onClick = onResetDailyLocks,
+                backgroundColor = palette.cardBackground,
+                contentColor = palette.textMain,
+                testTag = "btn_dev_reset_locks",
+                modifier = Modifier.weight(1f)
+              )
+              PersonaCtaButton(
+                text = "SYNC CALENDAR",
+                onClick = onForceCalendarSync,
+                backgroundColor = palette.cardBackground,
+                contentColor = palette.textMain,
+                testTag = "btn_dev_sync_calendar",
+                modifier = Modifier.weight(1f)
+              )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            val (curPeriod, curDateStr, curClockStr) = remember(currentClockDate, afterSchoolStartMinutes) {
+              LunarClockHelper.currentPeriodAndClock(currentClockDate, afterSchoolStartMinutes)
+            }
+            val periodLabel = curPeriod.titleFor(activeTheme)
+            val clockSourceLabel = if (simulatedHourOverride < 0) "Live System" else "Simulated ($simulatedHourOverride:15)"
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(4.dp))
+                .background(palette.inputBg)
+                .border(1.dp, palette.borderColor.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+              Text(
+                text = "DIAGNOSTIC TELEMETRY",
+                style = TextStyle(
+                  fontFamily = PlusJakartaFontFamily,
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 10.sp,
+                  letterSpacing = 0.8.sp,
+                  color = palette.accentMain
+                )
+              )
+              Text(
+                text = "Theme: ${activeTheme.displayName} · Bonds: $activeBondCount",
+                style = MaterialTheme.typography.bodySmall.copy(
+                  fontFamily = if (activeTheme == PersonaThemeMode.P5) ArsenalFontFamily else PlusJakartaFontFamily,
+                  color = palette.textMain,
+                  fontSize = 11.5.sp
+                )
+              )
+              Text(
+                text = "Time: $curDateStr · $curClockStr ($periodLabel)",
+                style = MaterialTheme.typography.bodySmall.copy(
+                  fontFamily = if (activeTheme == PersonaThemeMode.P5) ArsenalFontFamily else PlusJakartaFontFamily,
+                  color = palette.textMuted,
+                  fontSize = 11.sp
+                )
+              )
+              Text(
+                text = "Clock Source: $clockSourceLabel",
+                style = MaterialTheme.typography.bodySmall.copy(
+                  fontFamily = if (activeTheme == PersonaThemeMode.P5) ArsenalFontFamily else PlusJakartaFontFamily,
+                  color = palette.textMuted,
+                  fontSize = 11.sp
+                )
+              )
+            }
+          }
+        }
+      }
+
+      // 5. Account Card
       item {
         SystemCardSection(title = "CLOUD ACCOUNT") {
           Text(

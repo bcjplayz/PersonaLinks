@@ -215,6 +215,9 @@ fun SLinkMainApp(
   val romanceRouteEnabled by viewModel.romanceRouteEnabled.collectAsStateWithLifecycle()
   val allowDuplicateArcana by viewModel.allowDuplicateArcana.collectAsStateWithLifecycle()
   val afterSchoolStartMinutes by viewModel.afterSchoolStartMinutes.collectAsStateWithLifecycle()
+  val developerSettingsEnabled by viewModel.developerSettingsEnabled.collectAsStateWithLifecycle()
+  val simulatedHourOverride by viewModel.simulatedHourOverride.collectAsStateWithLifecycle()
+  val forceDayTransitionOnResume by viewModel.forceDayTransitionOnResume.collectAsStateWithLifecycle()
   val currentClockDate by viewModel.currentClockDate.collectAsStateWithLifecycle()
   val darkHourStrikeActive by viewModel.darkHourStrikeActive.collectAsStateWithLifecycle()
   val dayTransitionTarget by viewModel.dayTransitionTarget.collectAsStateWithLifecycle()
@@ -424,47 +427,66 @@ fun SLinkMainApp(
               }
             )
 
-            MainTab.SYSTEM -> SystemSettingsScreen(
-              activeTheme = themeMode,
-              hasCustomAudio = hasCustomAudio,
-              sfxEnabled = sfxEnabled,
-              bgmEnabled = bgmEnabled,
-              romanceRouteEnabled = romanceRouteEnabled,
-              allowDuplicateArcana = allowDuplicateArcana,
-              afterSchoolStartMinutes = afterSchoolStartMinutes,
-              userEmail = userEmail,
-              onSelectTheme = { viewModel.setTheme(it) },
-              onToggleSfx = { viewModel.setSfxEnabled(it) },
-              onToggleBgm = { viewModel.setBgmEnabled(it) },
-              onToggleRomanceRoute = { viewModel.setRomanceRouteEnabled(it) },
-              onToggleAllowDuplicateArcana = { viewModel.setAllowDuplicateArcana(it) },
-              onUpdateAfterSchoolStartMinutes = { viewModel.setAfterSchoolStartMinutes(it) },
-              onPreviewDarkHour = { viewModel.triggerDarkHourStrike(isPreview = true) },
-              onPreviewDayTransition = { viewModel.triggerDayTransition(currentClockDate) },
-              onLoadAudioClick = {
-                viewModel.playMenuOpen()
-                audioPickerLauncher.launch(arrayOf("audio/*"))
-              },
-              onPreviewAudioClick = { viewModel.previewContractAudio() },
-              onClearAudioClick = { viewModel.clearCustomAudio() },
-              onExportJsonClick = {
-                viewModel.playMenuOpen()
-                val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                exportJsonLauncher.launch("Persona_Backup_$stamp.json")
-              },
-              onImportJsonClick = {
-                viewModel.playMenuOpen()
-                importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-              },
-              onResetDataClick = {
-                viewModel.playMenuOpen()
-                confirmResetVisible = true
-              },
-              onSignOutClick = {
-                viewModel.playUiBack()
-                onSignOut()
-              }
-            )
+            MainTab.SYSTEM -> {
+              val activeBondCount = (linksState as? com.example.model.UiState.Success)?.data?.size ?: 0
+              SystemSettingsScreen(
+                activeTheme = themeMode,
+                hasCustomAudio = hasCustomAudio,
+                sfxEnabled = sfxEnabled,
+                bgmEnabled = bgmEnabled,
+                romanceRouteEnabled = romanceRouteEnabled,
+                allowDuplicateArcana = allowDuplicateArcana,
+                afterSchoolStartMinutes = afterSchoolStartMinutes,
+                developerSettingsEnabled = developerSettingsEnabled,
+                simulatedHourOverride = simulatedHourOverride,
+                forceDayTransitionOnResume = forceDayTransitionOnResume,
+                currentClockDate = currentClockDate,
+                activeBondCount = activeBondCount,
+                userEmail = userEmail,
+                onSelectTheme = { viewModel.setTheme(it) },
+                onToggleSfx = { viewModel.setSfxEnabled(it) },
+                onToggleBgm = { viewModel.setBgmEnabled(it) },
+                onToggleRomanceRoute = { viewModel.setRomanceRouteEnabled(it) },
+                onToggleAllowDuplicateArcana = { viewModel.setAllowDuplicateArcana(it) },
+                onUpdateAfterSchoolStartMinutes = { viewModel.setAfterSchoolStartMinutes(it) },
+                onToggleDeveloperSettings = { viewModel.setDeveloperSettingsEnabled(it) },
+                onSelectSimulatedHour = { viewModel.setSimulatedHourOverride(it) },
+                onToggleForceDayTransition = { viewModel.setForceDayTransitionOnResume(it) },
+                onPreviewDarkHour = { viewModel.triggerDarkHourStrike(isPreview = true) },
+                onPreviewDayTransition = { viewModel.triggerDayTransition(currentClockDate) },
+                onPreviewTimeTransition = { viewModel.triggerTimeTransition() },
+                onPreviewContractAwakening = { viewModel.playContractVow("Fool", isMaxRank = false) },
+                onPreviewStatPulse = { viewModel.triggerStatPulsePreview() },
+                onResetDailyLocks = { viewModel.resetDailyOverlayLocks() },
+                onForceCalendarSync = {
+                  viewModel.refreshCalendarReminders()
+                  viewModel.showToast("CALENDAR SYNCED")
+                },
+                onLoadAudioClick = {
+                  viewModel.playMenuOpen()
+                  audioPickerLauncher.launch(arrayOf("audio/*"))
+                },
+                onPreviewAudioClick = { viewModel.previewContractAudio() },
+                onClearAudioClick = { viewModel.clearCustomAudio() },
+                onExportJsonClick = {
+                  viewModel.playMenuOpen()
+                  val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                  exportJsonLauncher.launch("Persona_Backup_$stamp.json")
+                },
+                onImportJsonClick = {
+                  viewModel.playMenuOpen()
+                  importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onResetDataClick = {
+                  viewModel.playMenuOpen()
+                  confirmResetVisible = true
+                },
+                onSignOutClick = {
+                  viewModel.playUiBack()
+                  onSignOut()
+                }
+              )
+            }
           }
         }
 
@@ -568,9 +590,7 @@ fun SLinkMainApp(
           onRemoveCustomDeadline = { id ->
             viewModel.removeCustomDeadline(id)
           },
-          onDismiss = { viewModel.closeCalendarModal() },
-          onPreviewDarkHour = { viewModel.triggerDarkHourStrike(isPreview = true) },
-          onPreviewDayTransition = { targetDate -> viewModel.triggerDayTransition(targetDate) }
+          onDismiss = { viewModel.closeCalendarModal() }
         )
       }
 
