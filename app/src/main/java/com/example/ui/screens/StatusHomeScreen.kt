@@ -519,7 +519,7 @@ fun StatusHomeScreen(
                 }
               }
             } else {
-              itemsIndexed(recentLinks, key = { _, item -> item.id }) { idx, link ->
+              itemsIndexed(recentLinks, key = { idx, item -> item.id.ifBlank { "recent_$idx" } }) { idx, link ->
                 SocialLinkRowCard(
                   link = link,
                   onClick = { onBondClick(link) },

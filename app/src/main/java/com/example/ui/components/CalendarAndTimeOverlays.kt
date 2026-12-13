@@ -184,6 +184,7 @@ fun DarkHourTransitionOverlay(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
       val center = Offset(w * 0.5f, h * 0.46f)
       val clockRadius = size.minDimension * 0.22f
 
@@ -198,7 +199,7 @@ fun DarkHourTransitionOverlay(
               Color(0xFF021608).copy(alpha = greenWashAlpha)
             ),
             center = center,
-            radius = size.maxDimension * 0.75f
+            radius = (size.maxDimension * 0.75f).coerceAtLeast(1f)
           )
         )
       }
@@ -210,7 +211,7 @@ fun DarkHourTransitionOverlay(
           color = Color(0xFF56FF7A).copy(alpha = (1f - strikeProgress) * 0.78f),
           radius = waveRadius,
           center = center,
-          style = Stroke(width = (10f * (1f - strikeProgress * 0.7f)).dp.toPx())
+          style = Stroke(width = (10f * (1f - strikeProgress * 0.7f)).coerceAtLeast(1f).dp.toPx())
         )
         drawCircle(
           color = Color.White.copy(alpha = (1f - strikeProgress) * 0.5f),
@@ -487,6 +488,7 @@ fun DayTransitionOverlay(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
 
       // 1. Deep navy Persona 3 Reload background (#0F1726)
       drawRect(color = Color(0xFF0F1726))
@@ -509,13 +511,14 @@ fun DayTransitionOverlay(
       // Top-right P3R Lunar telemetry badge (Full Moon glow when target is Full Moon)
       val hudMoonCenter = Offset(w - 38.dp.toPx(), 64.dp.toPx())
       if (isTargetFullMoon) {
+        val glowR = 56.dp.toPx().coerceAtLeast(1f)
         drawCircle(
           brush = Brush.radialGradient(
             colors = listOf(Color(0x66FFEA38), Color.Transparent),
             center = hudMoonCenter,
-            radius = 56.dp.toPx()
+            radius = glowR
           ),
-          radius = 56.dp.toPx(),
+          radius = glowR,
           center = hudMoonCenter
         )
       }
@@ -738,13 +741,14 @@ fun DayTransitionOverlay(
           )
           when {
             isDayFullMoon -> {
+              val fullGlowR = (sphereR * 2.2f).coerceAtLeast(1f)
               drawCircle(
                 brush = Brush.radialGradient(
                   colors = listOf(Color(0x99FFEA38), Color.Transparent),
                   center = spherePos,
-                  radius = sphereR * 2.2f
+                  radius = fullGlowR
                 ),
-                radius = sphereR * 2.2f,
+                radius = fullGlowR,
                 center = spherePos
               )
               drawP3RMoonGraphic(
@@ -1127,10 +1131,16 @@ fun PersonaCalendarDialog(
                     .padding(2.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(cellBg)
-                    .border(
-                      width = cellBorderWidth,
-                      color = cellBorderColor,
-                      shape = RoundedCornerShape(4.dp)
+                    .then(
+                      if (cellBorderWidth > 0.dp) {
+                        Modifier.border(
+                          width = cellBorderWidth,
+                          color = cellBorderColor,
+                          shape = RoundedCornerShape(4.dp)
+                        )
+                      } else {
+                        Modifier
+                      }
                     )
                     .clickable(role = Role.Button) {
                       selectedInspectDate = cellDate
@@ -1140,9 +1150,10 @@ fun PersonaCalendarDialog(
                 ) {
                   if (isToday) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
+                      if (size.width <= 1f || size.height <= 1f) return@Canvas
                       drawCircle(
                         color = p3DialogAccent.copy(alpha = 0.38f),
-                        radius = size.minDimension * 0.43f,
+                        radius = (size.minDimension * 0.43f).coerceAtLeast(1f),
                         style = Stroke(width = 1.3.dp.toPx())
                       )
                     }

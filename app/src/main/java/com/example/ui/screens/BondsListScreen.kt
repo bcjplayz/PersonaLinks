@@ -223,7 +223,7 @@ fun BondsListScreen(
               )
             }
           } else {
-            itemsIndexed(filteredLinks, key = { _, item -> item.id }) { idx, link ->
+            itemsIndexed(filteredLinks, key = { idx, item -> item.id.ifBlank { "bond_$idx" } }) { idx, link ->
               SocialLinkRowCard(
                 link = link,
                 onClick = { onBondClick(link) },

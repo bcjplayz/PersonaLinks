@@ -233,7 +233,11 @@ fun SocialStatsScreen(
             }
           }
         } else {
-          items(statTasks, key = { "task_${it.id}" }) { task ->
+          items(statTasks.size, key = { idx ->
+            val t = statTasks[idx]
+            if (t.id.isNotBlank()) "task_${t.id}" else "task_idx_$idx"
+          }) { idx ->
+            val task = statTasks[idx]
             var taskCenter by remember { mutableStateOf(Offset(400f, 700f)) }
 
             Row(

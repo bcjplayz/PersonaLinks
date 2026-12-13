@@ -198,6 +198,7 @@ fun CompanionDossierOverlay(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
+          if (w <= 1f || h <= 1f) return@Canvas
 
           drawRect(
             brush = Brush.linearGradient(
@@ -220,7 +221,7 @@ fun CompanionDossierOverlay(
             brush = Brush.radialGradient(
               colors = listOf(Color(0x5522EEFF), Color.Transparent),
               center = Offset(w * 0.56f, h * 0.08f),
-              radius = size.maxDimension * 0.48f
+              radius = (size.maxDimension * 0.48f).coerceAtLeast(1f)
             )
           )
 
@@ -256,6 +257,7 @@ fun CompanionDossierOverlay(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
+          if (w <= 1f || h <= 1f) return@Canvas
           val floatY = (driftPhase - 0.5f) * 10.dp.toPx()
 
           drawRect(
@@ -307,6 +309,7 @@ fun CompanionDossierOverlay(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
+          if (w <= 1f || h <= 1f) return@Canvas
           val floatX = (driftPhase - 0.5f) * 14.dp.toPx()
 
           drawRect(
@@ -1501,11 +1504,12 @@ fun ContractAwakeningOverlay(
 
     // Velvet Room atmospheric rings (Image 1) + subtle ambient blue glow & embers
     Canvas(modifier = Modifier.fillMaxSize()) {
+      if (size.width <= 1f || size.height <= 1f) return@Canvas
       drawRect(
         brush = Brush.radialGradient(
           colors = listOf(Color(0xFF1958BD).copy(alpha = 0.24f), Color.Transparent),
           center = Offset(size.width * 0.55f, size.height * 0.52f),
-          radius = size.maxDimension * 0.65f
+          radius = (size.maxDimension * 0.65f).coerceAtLeast(1f)
         )
       )
 
@@ -1837,6 +1841,7 @@ private fun P5RankUpCinematicOverlay(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
       val sp = slashEnter.value.coerceIn(0f, 1f)
       val cp = chainSlide.value.coerceIn(0f, 1f)
       val sway = (chainShift - 0.5f) * 14.dp.toPx()
@@ -2297,6 +2302,7 @@ private fun P4RankUpCinematicOverlay(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
       val stripeBandH = 34.dp.toPx()
       val eachH = stripeBandH / P4RainbowColors.size.toFloat()
       P4RainbowColors.forEachIndexed { idx, col ->
@@ -2504,6 +2510,7 @@ private fun P3RankUpCinematicOverlay(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
 
       // 1. Vertical royal blue column behind card (animates top-to-bottom)
       val colLeft = if (isLandscape) w * 0.11f else w * 0.22f
@@ -2691,6 +2698,7 @@ private fun RankUpCardWithHalo(
   ) {
     // Unfilled stars sit behind the card along the tilted 10-star halo
     Canvas(modifier = Modifier.fillMaxSize()) {
+      if (size.width <= 1f || size.height <= 1f) return@Canvas
       drawHaloStars(
         newRank = newRank,
         drawFilledOnly = false,
@@ -2722,6 +2730,7 @@ private fun RankUpCardWithHalo(
 
     // Earned solid white glowing stars sit in front (matching Star #1 at bottom-left of card in Image 2)
     Canvas(modifier = Modifier.fillMaxSize()) {
+      if (size.width <= 1f || size.height <= 1f) return@Canvas
       drawHaloStars(
         newRank = newRank,
         drawFilledOnly = true,
@@ -3027,6 +3036,7 @@ fun ReverseBondCinematicOverlay(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
       val m = mirageEnter.value.coerceIn(0f, 1f)
       val c = corrupt
       val drift = (driftPhase - 0.5f) * 14.dp.toPx()
@@ -3117,7 +3127,7 @@ fun ReverseBondCinematicOverlay(
           brush = Brush.radialGradient(
             colors = listOf(Color(0x66FF0D1B).copy(alpha = 0.5f * c), Color.Transparent),
             center = Offset(if (isLandscape) w * 0.25f else w * 0.5f, if (isLandscape) h * 0.50f else h * 0.34f),
-            radius = size.minDimension * 0.48f
+            radius = (size.minDimension * 0.48f).coerceAtLeast(1f)
           )
         )
       }
@@ -3222,6 +3232,7 @@ private fun ReverseCardWithFadingHalo(
           .fillMaxSize()
           .alpha(haloAlpha)
       ) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         drawHaloStars(
           newRank = rank,
           drawFilledOnly = false,
@@ -3559,6 +3570,7 @@ fun BrokenBondCinematicOverlay(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
+          if (w <= 1f || h <= 1f) return@Canvas
 
           if (slash > 0.01f && split < 0.85f) {
             val slashAlpha = (slash * (1f - split * 1.05f)).coerceIn(0f, 1f)
@@ -3765,6 +3777,7 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
       val ribbon1OffsetY = -h * (1f - p)
       val ribbon2OffsetY = h * (1f - p)
 

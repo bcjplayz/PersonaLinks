@@ -277,6 +277,7 @@ private fun P5RoyalHeaderBar(
       Canvas(modifier = Modifier.matchParentSize()) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val redWedge = Path().apply {
           moveTo(w * 0.48f, 0f)
           lineTo(w, 0f)
@@ -577,6 +578,7 @@ private fun P3ReloadHeaderBar(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
+          if (w <= 1f || h <= 1f) return@Canvas
 
           drawRect(
             brush = Brush.horizontalGradient(
@@ -739,6 +741,7 @@ private fun P3ReloadHeaderBar(
                   contentAlignment = Alignment.TopCenter
                 ) {
                   Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (size.width <= 1f || size.height <= 1f) return@Canvas
                     val tri = Path().apply {
                       moveTo(0f, 0f)
                       lineTo(size.width, 0f)
@@ -837,9 +840,10 @@ fun P3RMoonPhaseBadge(
   modifier: Modifier = Modifier
 ) {
   Canvas(modifier = modifier) {
+    if (size.width <= 1f || size.height <= 1f) return@Canvas
     drawP3RMoonGraphic(
       center = Offset(size.width / 2f, size.height / 2f),
-      radius = size.minDimension * 0.45f,
+      radius = (size.minDimension * 0.45f).coerceAtLeast(1f),
       cycleFraction = cycleFraction,
       isDarkHour = isDarkHour
     )

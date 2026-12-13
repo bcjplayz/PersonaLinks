@@ -28,7 +28,7 @@ private object TarotSpriteSheetCache {
   @Volatile private var p3Sheet: ImageBitmap? = null
   @Volatile private var p5Sheet: ImageBitmap? = null
 
-  fun getSheet(context: Context, isP5: Boolean): ImageBitmap {
+  fun getSheet(context: Context, isP5: Boolean): ImageBitmap? {
     val existing = if (isP5) p5Sheet else p3Sheet
     if (existing != null) return existing
     synchronized(this) {
@@ -36,7 +36,8 @@ private object TarotSpriteSheetCache {
       if (doubleCheck != null) return doubleCheck
       val resId = if (isP5) R.drawable.tarot_p5 else R.drawable.tarot_p3
       val options = BitmapFactory.Options().apply { inScaled = false }
-      val decoded = BitmapFactory.decodeResource(context.resources, resId, options).asImageBitmap()
+      val decodedBitmap = BitmapFactory.decodeResource(context.resources, resId, options) ?: return null
+      val decoded = decodedBitmap.asImageBitmap()
       if (isP5) p5Sheet = decoded else p3Sheet = decoded
       return decoded
     }
@@ -69,21 +70,24 @@ fun ArcanaCardCanvas(
       .clip(shape)
       .border(borderWidth, palette.borderColor, shape)
   ) {
+    if (size.width <= 1f || size.height <= 1f || sheet == null || sheet.width <= 0 || sheet.height <= 0) {
+      return@Canvas
+    }
     val cols = if (useP5Sheet) 7 else 5
     val rows = if (useP5Sheet) 3 else 5
     val cellW = sheet.width.toFloat() / cols
     val cellH = sheet.height.toFloat() / rows
 
-    val col = if (useP5Sheet) arcana.p5Col else arcana.p3Col
-    val row = if (useP5Sheet) arcana.p5Row else arcana.p3Row
+    val col = (if (useP5Sheet) arcana.p5Col else arcana.p3Col).coerceIn(0, cols - 1)
+    val row = (if (useP5Sheet) arcana.p5Row else arcana.p3Row).coerceIn(0, rows - 1)
 
     val trimX = (cellW * 0.015f).roundToInt().coerceAtLeast(1)
     val trimY = (cellH * 0.012f).roundToInt().coerceAtLeast(1)
 
-    val srcX = (col * cellW).roundToInt() + trimX
-    val srcY = (row * cellH).roundToInt() + trimY
-    val srcW = (cellW.roundToInt() - trimX * 2).coerceAtLeast(1)
-    val srcH = (cellH.roundToInt() - trimY * 2).coerceAtLeast(1)
+    val srcX = ((col * cellW).roundToInt() + trimX).coerceIn(0, (sheet.width - 1).coerceAtLeast(0))
+    val srcY = ((row * cellH).roundToInt() + trimY).coerceIn(0, (sheet.height - 1).coerceAtLeast(0))
+    val srcW = (cellW.roundToInt() - trimX * 2).coerceIn(1, (sheet.width - srcX).coerceAtLeast(1))
+    val srcH = (cellH.roundToInt() - trimY * 2).coerceIn(1, (sheet.height - srcY).coerceAtLeast(1))
 
     drawImage(
       image = sheet,

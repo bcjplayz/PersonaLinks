@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ class PersonaSoundEngine(context: Context) {
   @Volatile private var isRankUpActive: Boolean = false
   @Volatile private var isCeremonyActive: Boolean = false
   @Volatile private var isAppInForeground: Boolean = true
+  @Volatile private var isReleased: Boolean = false
 
   @Volatile var sfxEnabled: Boolean = prefs.getBoolean(KEY_SFX_ENABLED, true)
     private set
@@ -213,11 +215,14 @@ class PersonaSoundEngine(context: Context) {
   }
 
   fun playSfx(sfx: SfxId, volumeScale: Float = 1f) {
-    if (!sfxEnabled) return
+    if (!sfxEnabled || isReleased) return
     val id = soundIds[sfx] ?: return
     if (!loadedSampleIds.contains(id)) return
     val vol = (sfx.volume * volumeScale).coerceIn(0f, 1f)
-    soundPool.play(id, vol, vol, 1, 0, 1.0f)
+    try {
+      soundPool.play(id, vol, vol, 1, 0, 1.0f)
+    } catch (_: Exception) {
+    }
   }
 
   fun playUiPress() = playSfx(SfxId.PRESS)
@@ -589,16 +594,21 @@ class PersonaSoundEngine(context: Context) {
   }
 
   fun releaseAll() {
+    isReleased = true
     rankUpJob?.cancel()
     reverseJob?.cancel()
     statUpJob?.cancel()
     voiceJob?.cancel()
     bgmJob?.cancel()
+    scope.cancel()
     isRankUpActive = false
     isCeremonyActive = false
     synchronized(voiceLock) { releaseVoiceLocked() }
     synchronized(bgmLock) { releaseBgmLocked() }
-    soundPool.release()
+    try {
+      soundPool.release()
+    } catch (_: Exception) {
+    }
   }
 
   private companion object {

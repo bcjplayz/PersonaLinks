@@ -77,6 +77,7 @@ fun SocialStatsThemeBackdrop(
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
 
       when (themeMode) {
         PersonaThemeMode.P3 -> {
@@ -432,6 +433,7 @@ fun SocialStatsChartCard(
     ) {
       val w = size.width
       val h = size.height
+      if (w <= 1f || h <= 1f) return@Canvas
 
       when (themeMode) {
         PersonaThemeMode.P3 -> {
@@ -607,7 +609,7 @@ private fun DrawScope.drawPersona3StatsChart(
         Color(0xFF5DC4FF).copy(alpha = 0.36f)
       ),
       center = Offset(triCx, triCy),
-      radius = triR * 1.1f
+      radius = (triR * 1.1f).coerceAtLeast(1f)
     )
   )
   drawPath(
@@ -625,7 +627,7 @@ private fun DrawScope.drawPersona3StatsChart(
         color = Color.White.copy(alpha = ringAlpha),
         radius = shrinkR,
         center = spec.center,
-        style = Stroke(width = (4.2f - 2.4f * pulseProgress).dp.toPx())
+        style = Stroke(width = (4.2f - 2.4f * pulseProgress).coerceAtLeast(0.5f).dp.toPx())
       )
       drawCircle(
         color = Color(0xFF7BE8FF).copy(alpha = ringAlpha * 0.55f),
@@ -804,11 +806,12 @@ private fun DrawScope.drawPersona4StatsChart(
     brush = Brush.radialGradient(
       colors = listOf(Color(0xFFFF9800), Color(0xFFFFA726), Color(0xFFFF8F00)),
       center = Offset(cx, cy),
-      radius = radarR
+      radius = radarR.coerceAtLeast(1f)
     )
   )
 
   // Glowing white-yellow aura burst at each vertex (signature P4 CRT glow!)
+  val vertexAuraR = (radarR * 0.38f).coerceAtLeast(1f)
   statPoints.forEach { pt ->
     drawCircle(
       brush = Brush.radialGradient(
@@ -818,9 +821,9 @@ private fun DrawScope.drawPersona4StatsChart(
           Color.Transparent
         ),
         center = pt,
-        radius = radarR * 0.38f
+        radius = vertexAuraR
       ),
-      radius = radarR * 0.38f,
+      radius = vertexAuraR,
       center = pt
     )
   }
@@ -873,9 +876,9 @@ private fun DrawScope.drawPersona4StatsChart(
       val ringR = sunR * (1.82f - 0.90f * pulseProgress)
       drawCircle(
         color = Color.White.copy(alpha = (1f - pulseProgress * 0.85f).coerceIn(0f, 1f)),
-        radius = ringR,
+        radius = ringR.coerceAtLeast(1f),
         center = Offset(mx, my),
-        style = Stroke(width = (3.8f - 2.0f * pulseProgress).dp.toPx())
+        style = Stroke(width = (3.8f - 2.0f * pulseProgress).coerceAtLeast(0.5f).dp.toPx())
       )
     }
 
@@ -1047,9 +1050,9 @@ private fun DrawScope.drawPersona5StatsChart(
         val ringR = 52.dp.toPx() * (1.75f - 1.15f * pulseProgress)
         drawCircle(
           color = P5Gold.copy(alpha = alpha),
-          radius = ringR,
+          radius = ringR.coerceAtLeast(1f),
           center = labelCenter,
-          style = Stroke(width = (3.8f - 2.0f * pulseProgress).dp.toPx())
+          style = Stroke(width = (3.8f - 2.0f * pulseProgress).coerceAtLeast(0.5f).dp.toPx())
         )
         drawCircle(
           color = Color.White.copy(alpha = alpha * 0.9f),

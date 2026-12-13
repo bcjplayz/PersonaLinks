@@ -135,6 +135,7 @@ fun P3RListBackdrop(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
+          if (w <= 1f || h <= 1f) return@Canvas
           val floatY = sin(driftPhase * 2.0 * PI).toFloat() * 10.dp.toPx()
           val floatX = sin((driftPhase + 0.25f) * 2.0 * PI).toFloat() * 6.dp.toPx()
           val waveRad = driftPhase * 2f * PI.toFloat()
@@ -172,7 +173,7 @@ fun P3RListBackdrop(
                 Color.Transparent
               ),
               center = Offset(w * 0.14f + floatX, h * 0.06f),
-              radius = size.maxDimension * 0.56f
+              radius = (size.maxDimension * 0.56f).coerceAtLeast(1f)
             )
           )
 
@@ -245,7 +246,7 @@ fun P3RListBackdrop(
             text = if (isDarkHour) "DARK HOUR" else "SOCIAL LINK",
             style = TextStyle(
               fontFamily = AntonFontFamily,
-              fontSize = (minOf(w, h) * 0.082f / density).sp,
+              fontSize = (minOf(w, h) * 0.082f / density.coerceAtLeast(0.5f)).coerceAtLeast(8f).sp,
               letterSpacing = 1.5.sp,
               color = Color.White.copy(alpha = 0.18f)
             ),
@@ -280,6 +281,7 @@ fun P3RListBackdrop(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
+          if (w <= 1f || h <= 1f) return@Canvas
           val floatY = sin(driftPhase * 2.0 * PI).toFloat() * 7.dp.toPx()
 
           // Sunny Inaba canary-yellow & lime-gold vertical glow (matching Stats__1__9b119075.jpg)
@@ -352,6 +354,7 @@ fun P3RListBackdrop(
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
+          if (w <= 1f || h <= 1f) return@Canvas
           val subtleShift = sin(driftPhase * 2.0 * PI).toFloat() * 4.dp.toPx()
 
           // 1. Clean Persona 5 Royal deep crimson backdrop gradient

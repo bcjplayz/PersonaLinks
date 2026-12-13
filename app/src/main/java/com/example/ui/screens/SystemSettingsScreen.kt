@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.app.TimePickerDialog
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -226,16 +229,22 @@ fun SystemSettingsScreen(
               onClick = {
                 val initHour = (afterSchoolStartMinutes / 60).coerceIn(13, 16)
                 val initMin = (afterSchoolStartMinutes % 60).coerceIn(0, 59)
-                TimePickerDialog(
-                  context,
-                  { _, pickedHour, pickedMin ->
-                    val chosenTotal = (pickedHour * 60 + pickedMin).coerceIn(13 * 60, 16 * 60 + 45)
-                    onUpdateAfterSchoolStartMinutes(chosenTotal)
-                  },
-                  initHour,
-                  initMin,
-                  false
-                ).show()
+                val hostActivity = context.findActivity()
+                if (hostActivity != null && !hostActivity.isFinishing && !hostActivity.isDestroyed) {
+                  try {
+                    TimePickerDialog(
+                      hostActivity,
+                      { _, pickedHour, pickedMin ->
+                        val chosenTotal = (pickedHour * 60 + pickedMin).coerceIn(13 * 60, 16 * 60 + 45)
+                        onUpdateAfterSchoolStartMinutes(chosenTotal)
+                      },
+                      initHour,
+                      initMin,
+                      false
+                    ).show()
+                  } catch (_: Exception) {
+                  }
+                }
               },
               testTag = "btn_after_school_picker",
               modifier = Modifier.weight(1.4f)
@@ -727,4 +736,10 @@ private fun SystemCardSection(
     Spacer(modifier = Modifier.height(8.dp))
     content()
   }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+  is Activity -> this
+  is ContextWrapper -> baseContext.findActivity()
+  else -> null
 }
