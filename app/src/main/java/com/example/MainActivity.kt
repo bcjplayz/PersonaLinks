@@ -9,25 +9,37 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -44,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,9 +80,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.audio.PersonaMusicPlayer
 import com.example.audio.PersonaSoundEngine
 import com.example.data.AppPreferences
 import com.example.data.CalendarEventsRepository
+import com.example.data.OstCatalogRepository
 import com.example.data.PersonaRepository
 import com.example.data.attemptAutoSignIn
 import com.example.data.authStateFlow
@@ -76,6 +92,7 @@ import com.example.data.signOutUser
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.MainTab
+import com.example.model.MusicPlaybackUiState
 import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
@@ -101,9 +118,11 @@ import com.example.ui.components.VelvetFortuneDialog
 import com.example.ui.screens.ArcanaCompendiumScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BondsListScreen
+import com.example.ui.screens.MusicPlayerScreen
 import com.example.ui.screens.SocialStatsScreen
 import com.example.ui.screens.StatusHomeScreen
 import com.example.ui.screens.SystemSettingsScreen
+import com.example.ui.screens.gameAccentColor
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
@@ -171,11 +190,15 @@ fun AppContent() {
             val soundEngine = PersonaSoundEngine(app)
             val appPreferences = AppPreferences(app)
             val calendarEventsRepo = CalendarEventsRepository(app)
+            val ostCatalogRepo = OstCatalogRepository(appPreferences)
+            val musicPlayer = PersonaMusicPlayer(app)
             PersonaViewModel(
               repository = repo,
               soundEngine = soundEngine,
               appPreferences = appPreferences,
               calendarEventsRepository = calendarEventsRepo,
+              ostCatalogRepository = ostCatalogRepo,
+              musicPlayer = musicPlayer,
               currentUserId = uid
             )
           }
@@ -236,6 +259,16 @@ fun SLinkMainApp(
   val p4WeatherOverride by viewModel.p4WeatherOverride.collectAsStateWithLifecycle()
   val crtScanlinesEnabled by viewModel.crtScanlinesEnabled.collectAsStateWithLifecycle()
   val midnightTvBlurb by viewModel.midnightTvBlurb.collectAsStateWithLifecycle()
+  val selectedMusicGame by viewModel.selectedMusicGame.collectAsStateWithLifecycle()
+  val selectedMusicVersion by viewModel.selectedMusicVersion.collectAsStateWithLifecycle()
+  val musicSearchQuery by viewModel.musicSearchQuery.collectAsStateWithLifecycle()
+  val showCustomTracksOnly by viewModel.showCustomTracksOnly.collectAsStateWithLifecycle()
+  val ostCatalogBySection by viewModel.ostCatalogBySection.collectAsStateWithLifecycle()
+  val ostLoadStateBySection by viewModel.ostLoadStateBySection.collectAsStateWithLifecycle()
+  val ostRemoteSearchResults by viewModel.ostRemoteSearchResults.collectAsStateWithLifecycle()
+  val ostRemoteSearching by viewModel.ostRemoteSearching.collectAsStateWithLifecycle()
+  val customOstTracks by viewModel.customOstTracks.collectAsStateWithLifecycle()
+  val musicPlaybackState by viewModel.musicPlaybackState.collectAsStateWithLifecycle()
 
   val calendarPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -458,6 +491,40 @@ fun SLinkMainApp(
               }
             )
 
+            MainTab.MUSIC -> MusicPlayerScreen(
+              selectedGame = selectedMusicGame,
+              selectedVersion = selectedMusicVersion,
+              searchQuery = musicSearchQuery,
+              showCustomTracksOnly = showCustomTracksOnly,
+              catalogBySection = ostCatalogBySection,
+              loadStateBySection = ostLoadStateBySection,
+              remoteSearchResults = ostRemoteSearchResults,
+              isRemoteSearching = ostRemoteSearching,
+              customTracks = customOstTracks,
+              playbackState = musicPlaybackState,
+              onSelectGame = { viewModel.selectMusicGame(it) },
+              onSelectVersion = { viewModel.selectMusicVersion(it) },
+              onSearchQueryChange = { viewModel.updateMusicSearchQuery(it) },
+              onRemoteSearch = { viewModel.searchOstRemote(it) },
+              onToggleCustomOnly = { viewModel.toggleCustomTracksOnly() },
+              onRefreshSection = { viewModel.ensureOstSectionLoaded(forceRefresh = true) },
+              onPlayTrack = { track, queue -> viewModel.playOstTrack(track, queue) },
+              onTogglePlayPause = { viewModel.toggleMusicPlayPause() },
+              onSkipNext = { viewModel.skipMusicNext() },
+              onSkipPrevious = { viewModel.skipMusicPrevious() },
+              onSeekTo = { viewModel.seekMusicTo(it) },
+              onToggleShuffle = { viewModel.toggleMusicShuffle() },
+              onCycleRepeat = { viewModel.cycleMusicRepeatMode() },
+              onStopPlayback = { viewModel.stopMusicPlayback() },
+              onAddCustomLocalTrack = { uri, title, artist, game, version, displayName ->
+                viewModel.addCustomLocalAudioTrack(uri, title, artist, game, version, displayName)
+              },
+              onAddCustomStreamUrlTrack = { title, artist, url, game, version ->
+                viewModel.addCustomStreamUrlTrack(title, artist, url, game, version)
+              },
+              onDeleteCustomTrack = { viewModel.deleteCustomOstTrack(it) }
+            )
+
             MainTab.SYSTEM -> {
               val activeBondCount = (linksState as? com.example.model.UiState.Success)?.data?.size ?: 0
               SystemSettingsScreen(
@@ -535,6 +602,17 @@ fun SLinkMainApp(
               )
             }
           }
+        }
+
+        if (musicPlaybackState.currentTrack != null && selectedTab != MainTab.MUSIC) {
+          MiniMusicPlayerBar(
+            playbackState = musicPlaybackState,
+            onExpandMusicTab = { viewModel.selectTab(MainTab.MUSIC) },
+            onTogglePlayPause = { viewModel.toggleMusicPlayPause() },
+            onSkipNext = { viewModel.skipMusicNext() },
+            onStopPlayback = { viewModel.stopMusicPlayback() },
+            modifier = Modifier.zIndex(2f)
+          )
         }
 
         PersonaBottomNavBar(
@@ -807,6 +885,134 @@ fun SLinkMainApp(
 }
 
 @Composable
+private fun MiniMusicPlayerBar(
+  playbackState: MusicPlaybackUiState,
+  onExpandMusicTab: () -> Unit,
+  onTogglePlayPause: () -> Unit,
+  onSkipNext: () -> Unit,
+  onStopPlayback: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val track = playbackState.currentTrack ?: return
+  val palette = LocalPersonaPalette.current
+  val isMidnightChannel = LocalIsMidnightChannel.current
+  val barBg = when {
+    palette.mode == PersonaThemeMode.P4 && isMidnightChannel -> Color(0xFF141414)
+    else -> palette.navBg
+  }
+  val accent = gameAccentColor(track.game)
+  val totalMs = playbackState.durationMs.coerceAtLeast(track.durationMs).coerceAtLeast(1L)
+  val progress = (playbackState.positionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .background(barBg)
+      .testTag("mini_music_player_bar")
+  ) {
+    LinearProgressIndicator(
+      progress = { progress },
+      color = accent,
+      trackColor = Color.White.copy(alpha = 0.16f),
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(2.5.dp)
+    )
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(54.dp)
+        .clickable(role = Role.Button, onClick = onExpandMusicTab)
+        .padding(start = 10.dp, end = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      Box(
+        modifier = Modifier
+          .size(34.dp)
+          .clip(RoundedCornerShape(4.dp))
+          .background(accent.copy(alpha = 0.22f))
+          .border(1.dp, accent, RoundedCornerShape(4.dp)),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = if (playbackState.isPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
+          contentDescription = null,
+          tint = accent,
+          modifier = Modifier.size(18.dp)
+        )
+      }
+
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = track.title,
+          style = TextStyle(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 13.sp,
+            color = Color.White
+          ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Text(
+          text = if (playbackState.pausedByCeremony) {
+            "${track.version.shortLabelFor(track.game)} • Auto-paused for scene"
+          } else {
+            "${track.version.shortLabelFor(track.game)} • ${track.artist}"
+          },
+          style = TextStyle(
+            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.72f)
+          ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+
+      IconButton(
+        onClick = onTogglePlayPause,
+        modifier = Modifier
+          .minimumInteractiveComponentSize()
+          .testTag("mini_player_play_pause_btn")
+      ) {
+        Icon(
+          imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+          contentDescription = if (playbackState.isPlaying) "Pause OST" else "Play OST",
+          tint = accent
+        )
+      }
+
+      IconButton(
+        onClick = onSkipNext,
+        modifier = Modifier
+          .minimumInteractiveComponentSize()
+          .testTag("mini_player_next_btn")
+      ) {
+        Icon(
+          imageVector = Icons.Default.SkipNext,
+          contentDescription = "Next OST track",
+          tint = Color.White
+        )
+      }
+
+      IconButton(
+        onClick = onStopPlayback,
+        modifier = Modifier
+          .minimumInteractiveComponentSize()
+          .testTag("mini_player_close_btn")
+      ) {
+        Icon(
+          imageVector = Icons.Default.Close,
+          contentDescription = "Close mini player",
+          tint = Color.White.copy(alpha = 0.7f),
+          modifier = Modifier.size(18.dp)
+        )
+      }
+    }
+  }
+}
+
+@Composable
 private fun PersonaBottomNavBar(
   selectedTab: MainTab,
   onSelectTab: (MainTab) -> Unit,
@@ -851,6 +1057,7 @@ private fun PersonaBottomNavBar(
           MainTab.BONDS -> Icons.Default.Group
           MainTab.ARCANA -> Icons.Default.AutoStories
           MainTab.STATS -> Icons.Default.Star
+          MainTab.MUSIC -> Icons.Default.MusicNote
           MainTab.SYSTEM -> Icons.Default.Settings
         }
         val tint = if (isSelected) activeTintColor else palette.navInactive
@@ -877,6 +1084,7 @@ private fun PersonaBottomNavBar(
           Column(
             modifier = Modifier
               .fillMaxSize()
+              .padding(horizontal = 2.dp)
               .graphicsLayer {
                 if (isSelected && palette.mode == PersonaThemeMode.P5) {
                   rotationZ = -3f
@@ -889,7 +1097,7 @@ private fun PersonaBottomNavBar(
               imageVector = icon,
               contentDescription = tab.label,
               tint = tint,
-              modifier = Modifier.size(20.dp)
+              modifier = Modifier.size(19.dp)
             )
             Text(
               text = tab.label.uppercase(),
@@ -900,11 +1108,13 @@ private fun PersonaBottomNavBar(
                   PersonaThemeMode.P4 -> AntonFontFamily
                 },
                 fontWeight = if (palette.mode == PersonaThemeMode.P4) FontWeight.Normal else FontWeight.Black,
-                fontSize = 10.sp,
-                letterSpacing = 0.4.sp,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.2.sp,
                 color = tint
               ),
-              maxLines = 1
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis
             )
           }
         }

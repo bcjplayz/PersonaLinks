@@ -67,6 +67,18 @@ class AppPreferences(context: Context) {
       prefs.edit().putBoolean(KEY_CRT_SCANLINES_ENABLED, value).apply()
     }
 
+  var ostCatalogCacheJson: String
+    get() = prefs.getString(KEY_OST_CATALOG_CACHE, "{}") ?: "{}"
+    set(value) {
+      prefs.edit().putString(KEY_OST_CATALOG_CACHE, value).apply()
+    }
+
+  var customOstTracksJson: String
+    get() = prefs.getString(KEY_CUSTOM_OST_TRACKS, "[]") ?: "[]"
+    set(value) {
+      prefs.edit().putString(KEY_CUSTOM_OST_TRACKS, value).apply()
+    }
+
   companion object {
     private const val PREFS_NAME = "slink_ui_prefs"
     private const val KEY_ALLOW_DUPLICATE_ARCANA = "allow_duplicate_arcana"
@@ -79,6 +91,8 @@ class AppPreferences(context: Context) {
     private const val KEY_FORCE_DAY_TRANSITION_ON_RESUME = "force_day_transition_on_resume"
     private const val KEY_P4_WEATHER_OVERRIDE = "p4_weather_override_key"
     private const val KEY_CRT_SCANLINES_ENABLED = "crt_scanlines_enabled"
+    private const val KEY_OST_CATALOG_CACHE = "ost_catalog_cache_json"
+    private const val KEY_CUSTOM_OST_TRACKS = "custom_ost_tracks_json"
 
     const val DEFAULT_AFTER_SCHOOL_START_MIN = 13 * 60 // 1:00 PM
     const val MIN_AFTER_SCHOOL_START_MIN = 13 * 60     // 1:00 PM

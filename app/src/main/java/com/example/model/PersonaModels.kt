@@ -24,6 +24,7 @@ enum class MainTab(val label: String) {
   BONDS("Bonds"),
   ARCANA("Arcana"),
   STATS("Stats"),
+  MUSIC("Music"),
   SYSTEM("System")
 }
 

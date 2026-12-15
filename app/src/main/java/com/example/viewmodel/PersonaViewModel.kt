@@ -4,17 +4,24 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.PersonaMusicPlayer
 import com.example.audio.PersonaSoundEngine
 import com.example.data.AppPreferences
 import com.example.data.CalendarCountdownHelper
 import com.example.data.CalendarEventsRepository
 import com.example.data.CalendarReminderSnapshot
+import com.example.data.OstCatalogRepository
 import com.example.data.PersonaRepository
 import com.example.model.BondSortOption
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.MainTab
 import com.example.model.MidnightTvBlurb
+import com.example.model.MusicPlaybackUiState
+import com.example.model.OstSectionKey
+import com.example.model.OstSectionLoadState
+import com.example.model.OstTrack
+import com.example.model.OstVersionTier
 import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
@@ -37,8 +44,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -94,6 +103,8 @@ class PersonaViewModel(
   private val soundEngine: PersonaSoundEngine,
   private val appPreferences: AppPreferences,
   private val calendarEventsRepository: CalendarEventsRepository,
+  private val ostCatalogRepository: OstCatalogRepository,
+  private val musicPlayer: PersonaMusicPlayer,
   private val currentUserId: String
 ) : ViewModel() {
 
@@ -193,6 +204,38 @@ class PersonaViewModel(
     )
   )
   val calendarSnapshot: StateFlow<CalendarReminderSnapshot> = _calendarSnapshot.asStateFlow()
+
+  private val _selectedMusicGame = MutableStateFlow(PersonaThemeMode.P5)
+  val selectedMusicGame: StateFlow<PersonaThemeMode> = _selectedMusicGame.asStateFlow()
+
+  private val _selectedMusicVersion = MutableStateFlow(OstVersionTier.ORIGINAL)
+  val selectedMusicVersion: StateFlow<OstVersionTier> = _selectedMusicVersion.asStateFlow()
+
+  private val _musicSearchQuery = MutableStateFlow("")
+  val musicSearchQuery: StateFlow<String> = _musicSearchQuery.asStateFlow()
+
+  private val _showCustomTracksOnly = MutableStateFlow(false)
+  val showCustomTracksOnly: StateFlow<Boolean> = _showCustomTracksOnly.asStateFlow()
+
+  private val initialCachedCatalog = ostCatalogRepository.loadCachedCatalog()
+  private val _ostCatalogBySection = MutableStateFlow(initialCachedCatalog)
+  val ostCatalogBySection: StateFlow<Map<String, List<OstTrack>>> = _ostCatalogBySection.asStateFlow()
+
+  private val _ostLoadStateBySection = MutableStateFlow<Map<String, OstSectionLoadState>>(
+    initialCachedCatalog.mapValues { OstSectionLoadState.Ready(fromCache = true) }
+  )
+  val ostLoadStateBySection: StateFlow<Map<String, OstSectionLoadState>> = _ostLoadStateBySection.asStateFlow()
+
+  private val _ostRemoteSearchResults = MutableStateFlow<List<OstTrack>>(emptyList())
+  val ostRemoteSearchResults: StateFlow<List<OstTrack>> = _ostRemoteSearchResults.asStateFlow()
+
+  private val _ostRemoteSearching = MutableStateFlow(false)
+  val ostRemoteSearching: StateFlow<Boolean> = _ostRemoteSearching.asStateFlow()
+
+  private val _customOstTracks = MutableStateFlow(ostCatalogRepository.loadCustomTracks())
+  val customOstTracks: StateFlow<List<OstTrack>> = _customOstTracks.asStateFlow()
+
+  val musicPlaybackState: StateFlow<MusicPlaybackUiState> = musicPlayer.playbackState
 
   private var simulatedPeriodIndex = 2
   private var lastObservedMinuteKey: String? = null
@@ -355,6 +398,20 @@ class PersonaViewModel(
   init {
     refreshCalendarReminders()
     viewModelScope.launch {
+      combine(
+        _contractCeremony,
+        _rankUpCelebration,
+        _reverseCelebration,
+        _brokenCelebration
+      ) { ceremony, rankUp, reverse, broken ->
+        ceremony != null || rankUp != null || reverse != null || broken != null
+      }
+        .distinctUntilChanged()
+        .collect { sceneActive ->
+          musicPlayer.setCeremonyPaused(sceneActive)
+        }
+    }
+    viewModelScope.launch {
       while (isActive) {
         val rawNow = Date()
         val effectiveNow = resolveEffectiveDate(rawNow, _simulatedHourOverride.value)
@@ -381,6 +438,9 @@ class PersonaViewModel(
         soundEngine.playUiSwitch()
       }
       _selectedTab.value = tab
+      if (tab == MainTab.MUSIC) {
+        ensureOstSectionLoaded(_selectedMusicGame.value, _selectedMusicVersion.value)
+      }
     }
   }
 
@@ -1249,6 +1309,7 @@ class PersonaViewModel(
   fun setAppForeground(foreground: Boolean) {
     isForeground = foreground
     soundEngine.setAppForeground(foreground)
+    musicPlayer.setAppForeground(foreground)
     if (foreground) {
       val now = Date()
       _currentClockDate.value = resolveEffectiveDate(now, _simulatedHourOverride.value)
@@ -1337,9 +1398,219 @@ class PersonaViewModel(
     }
   }
 
+  fun selectMusicGame(game: PersonaThemeMode) {
+    if (_selectedMusicGame.value != game) {
+      soundEngine.playUiSwitch()
+      _selectedMusicGame.value = game
+      _ostRemoteSearchResults.value = emptyList()
+      ensureOstSectionLoaded(game, _selectedMusicVersion.value)
+    }
+  }
+
+  fun selectMusicVersion(version: OstVersionTier) {
+    if (_selectedMusicVersion.value != version) {
+      soundEngine.playUiSwitch()
+      _selectedMusicVersion.value = version
+      _ostRemoteSearchResults.value = emptyList()
+      ensureOstSectionLoaded(_selectedMusicGame.value, version)
+    }
+  }
+
+  fun updateMusicSearchQuery(query: String) {
+    _musicSearchQuery.value = query
+    if (query.isBlank()) {
+      _ostRemoteSearchResults.value = emptyList()
+    }
+  }
+
+  fun toggleCustomTracksOnly() {
+    soundEngine.playUiSwitch()
+    _showCustomTracksOnly.value = !_showCustomTracksOnly.value
+  }
+
+  fun ensureOstSectionLoaded(
+    game: PersonaThemeMode = _selectedMusicGame.value,
+    version: OstVersionTier = _selectedMusicVersion.value,
+    forceRefresh: Boolean = false
+  ) {
+    val section = OstSectionKey(game, version)
+    val key = section.storageKey
+    val currentState = _ostLoadStateBySection.value[key]
+    val existing = _ostCatalogBySection.value[key].orEmpty()
+    if (currentState is OstSectionLoadState.Loading) return
+    if (!forceRefresh && currentState is OstSectionLoadState.Ready && !currentState.fromCache && existing.isNotEmpty()) {
+      return
+    }
+
+    _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Loading) }
+    viewModelScope.launch {
+      ostCatalogRepository.fetchSectionTracks(section)
+        .onSuccess { fetched ->
+          if (fetched.isNotEmpty()) {
+            _ostCatalogBySection.update { it + (key to fetched) }
+            _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Ready(fromCache = false)) }
+            if (forceRefresh) {
+              showToast("${version.shortLabelFor(game).uppercase()} UPDATED (${fetched.size})")
+            }
+          } else if (existing.isNotEmpty()) {
+            _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Ready(fromCache = true)) }
+          } else {
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Error("No playable previews returned for ${version.shortLabelFor(game)}."))
+            }
+          }
+        }
+        .onFailure { err ->
+          if (existing.isNotEmpty()) {
+            _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Ready(fromCache = true)) }
+            if (forceRefresh) {
+              showToast("OFFLINE — USING CACHED TRACKLIST")
+            }
+          } else {
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Error(err.localizedMessage ?: "Unable to reach OST catalog API."))
+            }
+          }
+        }
+    }
+  }
+
+  fun searchOstRemote(query: String = _musicSearchQuery.value) {
+    val clean = query.trim()
+    if (clean.isBlank()) {
+      _ostRemoteSearchResults.value = emptyList()
+      return
+    }
+    val section = OstSectionKey(_selectedMusicGame.value, _selectedMusicVersion.value)
+    soundEngine.playUiPress()
+    _ostRemoteSearching.value = true
+    viewModelScope.launch {
+      ostCatalogRepository.searchRemoteTracks(clean, section)
+        .onSuccess { results ->
+          _ostRemoteSearchResults.value = results
+          _ostRemoteSearching.value = false
+          if (results.isEmpty()) {
+            showToast("NO ONLINE MATCHES FOR \"$clean\"")
+          }
+        }
+        .onFailure {
+          _ostRemoteSearching.value = false
+          showToast("ONLINE SEARCH UNAVAILABLE")
+        }
+    }
+  }
+
+  fun playOstTrack(track: OstTrack, queue: List<OstTrack>) {
+    soundEngine.playUiPress()
+    musicPlayer.playTrack(track, queue)
+  }
+
+  fun toggleMusicPlayPause() {
+    soundEngine.playUiPress()
+    musicPlayer.togglePlayPause()
+  }
+
+  fun skipMusicNext() {
+    soundEngine.playUiSwitch()
+    musicPlayer.skipNext()
+  }
+
+  fun skipMusicPrevious() {
+    soundEngine.playUiSwitch()
+    musicPlayer.skipPrevious()
+  }
+
+  fun seekMusicTo(positionMs: Long) {
+    musicPlayer.seekTo(positionMs)
+  }
+
+  fun toggleMusicShuffle() {
+    soundEngine.playUiSwitch()
+    musicPlayer.toggleShuffle()
+  }
+
+  fun cycleMusicRepeatMode() {
+    soundEngine.playUiSwitch()
+    musicPlayer.cycleRepeatMode()
+  }
+
+  fun stopMusicPlayback() {
+    soundEngine.playUiBack()
+    musicPlayer.stopPlayback()
+  }
+
+  fun addCustomLocalAudioTrack(
+    uri: Uri,
+    customTitle: String,
+    artist: String,
+    game: PersonaThemeMode,
+    version: OstVersionTier,
+    resolvedDisplayName: String?
+  ) {
+    val fallbackTitle = resolvedDisplayName
+      ?.substringBeforeLast('.')
+      ?.trim()
+      ?.takeIf { it.isNotEmpty() }
+      ?: "Local OST Track"
+    val track = ostCatalogRepository.createCustomTrack(
+      title = customTitle.trim().ifBlank { fallbackTitle },
+      artist = artist,
+      game = game,
+      version = version,
+      streamUrl = uri.toString()
+    )
+    val updated = listOf(track) + _customOstTracks.value
+    _customOstTracks.value = updated
+    ostCatalogRepository.saveCustomTracks(updated)
+    soundEngine.playUiPress()
+    showToast("ADDED TO ${version.shortLabelFor(game).uppercase()}")
+  }
+
+  fun addCustomStreamUrlTrack(
+    title: String,
+    artist: String,
+    streamUrl: String,
+    game: PersonaThemeMode,
+    version: OstVersionTier
+  ) {
+    val cleanUrl = streamUrl.trim()
+    val validScheme = cleanUrl.startsWith("https://", ignoreCase = true) ||
+      cleanUrl.startsWith("http://", ignoreCase = true) ||
+      cleanUrl.startsWith("content://", ignoreCase = true)
+    if (!validScheme) {
+      soundEngine.playUiBack()
+      showToast("ENTER A VALID HTTP/HTTPS AUDIO URL")
+      return
+    }
+    val track = ostCatalogRepository.createCustomTrack(
+      title = title,
+      artist = artist,
+      game = game,
+      version = version,
+      streamUrl = cleanUrl
+    )
+    val updated = listOf(track) + _customOstTracks.value
+    _customOstTracks.value = updated
+    ostCatalogRepository.saveCustomTracks(updated)
+    soundEngine.playUiPress()
+    showToast("CUSTOM TRACK ADDED")
+  }
+
+  fun deleteCustomOstTrack(trackId: String) {
+    soundEngine.playUiBack()
+    val updated = _customOstTracks.value.filterNot { it.id == trackId }
+    _customOstTracks.value = updated
+    ostCatalogRepository.saveCustomTracks(updated)
+    if (musicPlaybackState.value.currentTrack?.id == trackId) {
+      musicPlayer.stopPlayback()
+    }
+    showToast("CUSTOM TRACK REMOVED")
+  }
+
   override fun onCleared() {
     super.onCleared()
     soundEngine.releaseAll()
+    musicPlayer.release()
   }
 
   private companion object {

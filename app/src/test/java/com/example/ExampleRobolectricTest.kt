@@ -50,4 +50,33 @@ class ExampleRobolectricTest {
     assertEquals(null, engine.resolveVoiceAsset("Judgement", isMaxRank = true, useRomanceVariant = false))
     engine.releaseAll()
   }
+
+  @Test
+  fun `ost catalog cache serialization round trips cleanly`() {
+    val track = com.example.model.OstTrack(
+      id = "p5_remake_123",
+      title = "I Believe",
+      artist = "Lyn",
+      albumTitle = "Persona 5 Royal Original Soundtrack",
+      game = com.example.model.PersonaThemeMode.P5,
+      version = com.example.model.OstVersionTier.REMAKE,
+      streamUrl = "https://audio-ssl.itunes.apple.com/sample.m4a",
+      artworkUrl = "https://example.com/art300.jpg",
+      durationMs = 30_000L,
+      trackNumber = 12,
+      isPreview = true,
+      isCustom = false,
+      externalTrackUrl = "https://music.apple.com/track/123"
+    )
+    val key = com.example.model.OstSectionKey(
+      com.example.model.PersonaThemeMode.P5,
+      com.example.model.OstVersionTier.REMAKE
+    ).storageKey
+    val json = com.example.data.OstCatalogParsing.serializeCatalogCacheJson(mapOf(key to listOf(track)))
+    val restored = com.example.data.OstCatalogParsing.parseCatalogCacheJson(json)
+    assertEquals(1, restored[key]?.size)
+    assertEquals("I Believe", restored[key]?.firstOrNull()?.title)
+    assertEquals(com.example.model.PersonaThemeMode.P5, restored[key]?.firstOrNull()?.game)
+    assertEquals(com.example.model.OstVersionTier.REMAKE, restored[key]?.firstOrNull()?.version)
+  }
 }

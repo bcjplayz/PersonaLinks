@@ -139,4 +139,105 @@ class ExampleUnitTest {
       com.example.model.P4WeatherCondition.fromKey("unknown")
     )
   }
+
+  @Test
+  fun ostCatalogParsing_distinguishesOriginalVsRemake_andExcludesSpinoffs() {
+    assertEquals("Persona 5 OG", com.example.model.OstVersionTier.ORIGINAL.shortLabelFor(PersonaThemeMode.P5))
+    assertEquals("Persona 5 Royal", com.example.model.OstVersionTier.REMAKE.shortLabelFor(PersonaThemeMode.P5))
+    assertEquals("Persona 4 OG", com.example.model.OstVersionTier.ORIGINAL.shortLabelFor(PersonaThemeMode.P4))
+    assertEquals("Persona 4 Golden", com.example.model.OstVersionTier.REMAKE.shortLabelFor(PersonaThemeMode.P4))
+    assertEquals("Persona 3 OG", com.example.model.OstVersionTier.ORIGINAL.shortLabelFor(PersonaThemeMode.P3))
+    assertEquals("Persona 3 Reload", com.example.model.OstVersionTier.REMAKE.shortLabelFor(PersonaThemeMode.P3))
+
+    assertTrue(
+      com.example.data.OstCatalogParsing.matchesSection(
+        albumTitle = "Persona 5 Original Soundtrack",
+        trackTitle = "Wake Up, Get Up, Get Out There",
+        artist = "Atlus Sound Team",
+        game = PersonaThemeMode.P5,
+        version = com.example.model.OstVersionTier.ORIGINAL
+      )
+    )
+    assertFalse(
+      com.example.data.OstCatalogParsing.matchesSection(
+        albumTitle = "Persona 5 Royal Original Soundtrack",
+        trackTitle = "Colors Flying High",
+        artist = "Atlus Sound Team",
+        game = PersonaThemeMode.P5,
+        version = com.example.model.OstVersionTier.ORIGINAL
+      )
+    )
+    assertTrue(
+      com.example.data.OstCatalogParsing.matchesSection(
+        albumTitle = "Persona 5 Royal Original Soundtrack",
+        trackTitle = "Colors Flying High",
+        artist = "Atlus Sound Team",
+        game = PersonaThemeMode.P5,
+        version = com.example.model.OstVersionTier.REMAKE
+      )
+    )
+    assertFalse(
+      com.example.data.OstCatalogParsing.matchesSection(
+        albumTitle = "Persona 5: Dancing in Starlight",
+        trackTitle = "Groovy",
+        artist = "Atlus Sound Team",
+        game = PersonaThemeMode.P5,
+        version = com.example.model.OstVersionTier.ORIGINAL
+      )
+    )
+    assertTrue(
+      com.example.data.OstCatalogParsing.matchesSection(
+        albumTitle = "Persona 3 Reload Original Soundtrack",
+        trackTitle = "It's Going Down Now",
+        artist = "Azumi Takahashi & Lotus Juice",
+        game = PersonaThemeMode.P3,
+        version = com.example.model.OstVersionTier.REMAKE
+      )
+    )
+    assertTrue(
+      com.example.data.OstCatalogParsing.matchesSection(
+        albumTitle = "Persona 4 Golden Original Soundtrack",
+        trackTitle = "Shadow World",
+        artist = "Atlus Sound Team",
+        game = PersonaThemeMode.P4,
+        version = com.example.model.OstVersionTier.REMAKE
+      )
+    )
+  }
+
+  @Test
+  fun ostRepeatMode_andArtworkAndDtoMapping_workCorrectly() {
+    assertEquals(com.example.model.OstRepeatMode.ALL, com.example.model.OstRepeatMode.OFF.next())
+    assertEquals(com.example.model.OstRepeatMode.ONE, com.example.model.OstRepeatMode.ALL.next())
+    assertEquals(com.example.model.OstRepeatMode.OFF, com.example.model.OstRepeatMode.ONE.next())
+
+    assertEquals(
+      "https://is1-ssl.mzstatic.com/image/thumb/Music/300x300bb.jpg",
+      com.example.data.OstCatalogParsing.upgradeArtworkUrl(
+        "https://is1-ssl.mzstatic.com/image/thumb/Music/100x100bb.jpg"
+      )
+    )
+
+    val dto = com.example.data.ItunesSongDto(
+      trackId = 123L,
+      trackName = "I Believe",
+      artistName = "Lyn",
+      collectionName = "Persona 5 Royal Original Soundtrack",
+      artworkUrl100 = "https://is1-ssl.mzstatic.com/image/thumb/Music/100x100bb.jpg",
+      previewUrl = "https://audio-ssl.itunes.apple.com/sample.m4a",
+      trackViewUrl = "https://music.apple.com/track/123",
+      trackTimeMillis = 270_000L,
+      trackNumber = 12
+    )
+    val mapped = com.example.data.OstCatalogParsing.mapDtoToTrack(
+      dto = dto,
+      game = PersonaThemeMode.P5,
+      version = com.example.model.OstVersionTier.REMAKE
+    )
+    assertNotNull(mapped)
+    assertEquals("I Believe", mapped?.title)
+    assertEquals("https://is1-ssl.mzstatic.com/image/thumb/Music/300x300bb.jpg", mapped?.artworkUrl)
+    assertEquals(PersonaThemeMode.P5, mapped?.game)
+    assertEquals(com.example.model.OstVersionTier.REMAKE, mapped?.version)
+  }
 }
