@@ -52,6 +52,8 @@ val LocalPersonaPalette = staticCompositionLocalOf {
 
 val LocalIsDarkHour = staticCompositionLocalOf { false }
 
+val LocalIsMidnightChannel = staticCompositionLocalOf { false }
+
 fun paletteFor(mode: PersonaThemeMode): PersonaPalette = when (mode) {
   PersonaThemeMode.P3 -> PersonaPalette(
     mode = PersonaThemeMode.P3,

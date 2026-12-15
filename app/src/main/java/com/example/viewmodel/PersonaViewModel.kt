@@ -14,6 +14,8 @@ import com.example.model.BondSortOption
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.MainTab
+import com.example.model.MidnightTvBlurb
+import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStat
@@ -173,6 +175,15 @@ class PersonaViewModel(
 
   private val _velvetFortune = MutableStateFlow<VelvetFortuneResult?>(null)
   val velvetFortune: StateFlow<VelvetFortuneResult?> = _velvetFortune.asStateFlow()
+
+  private val _p4WeatherOverride = MutableStateFlow(P4WeatherCondition.fromKey(appPreferences.p4WeatherOverrideKey))
+  val p4WeatherOverride: StateFlow<P4WeatherCondition> = _p4WeatherOverride.asStateFlow()
+
+  private val _crtScanlinesEnabled = MutableStateFlow(appPreferences.crtScanlinesEnabled)
+  val crtScanlinesEnabled: StateFlow<Boolean> = _crtScanlinesEnabled.asStateFlow()
+
+  private val _midnightTvBlurb = MutableStateFlow<MidnightTvBlurb?>(null)
+  val midnightTvBlurb: StateFlow<MidnightTvBlurb?> = _midnightTvBlurb.asStateFlow()
 
   private val _calendarSnapshot = MutableStateFlow(
     CalendarReminderSnapshot(
@@ -917,10 +928,20 @@ class PersonaViewModel(
     soundEngine.playUiSwitch()
     appPreferences.developerSettingsEnabled = enabled
     _developerSettingsEnabled.value = enabled
-    if (!enabled && _simulatedHourOverride.value >= 0) {
-      appPreferences.simulatedHourOverride = -1
-      _simulatedHourOverride.value = -1
-      _currentClockDate.value = Date()
+    if (!enabled) {
+      if (_simulatedHourOverride.value >= 0) {
+        appPreferences.simulatedHourOverride = -1
+        _simulatedHourOverride.value = -1
+        _currentClockDate.value = Date()
+      }
+      if (_p4WeatherOverride.value != P4WeatherCondition.AUTO) {
+        appPreferences.p4WeatherOverrideKey = P4WeatherCondition.AUTO.key
+        _p4WeatherOverride.value = P4WeatherCondition.AUTO
+      }
+      if (_crtScanlinesEnabled.value) {
+        appPreferences.crtScanlinesEnabled = false
+        _crtScanlinesEnabled.value = false
+      }
     }
     showToast(if (enabled) "DEVELOPER SETTINGS UNLOCKED" else "DEVELOPER SETTINGS HIDDEN")
   }
@@ -942,6 +963,80 @@ class PersonaViewModel(
     soundEngine.playUiSwitch()
     appPreferences.forceDayTransitionOnResume = enabled
     _forceDayTransitionOnResume.value = enabled
+  }
+
+  fun setP4WeatherOverride(condition: P4WeatherCondition) {
+    soundEngine.playUiSwitch()
+    appPreferences.p4WeatherOverrideKey = condition.key
+    _p4WeatherOverride.value = condition
+    showToast(
+      if (condition == P4WeatherCondition.AUTO) "WEATHER: AUTO FORECAST"
+      else "WEATHER PREVIEW: ${condition.chipLabel.uppercase()}"
+    )
+  }
+
+  fun setCrtScanlinesEnabled(enabled: Boolean) {
+    soundEngine.playUiSwitch()
+    appPreferences.crtScanlinesEnabled = enabled
+    _crtScanlinesEnabled.value = enabled
+    showToast(if (enabled) "RETRO CRT SCANLINES ON" else "RETRO CRT SCANLINES OFF")
+  }
+
+  fun triggerMidnightTvBroadcast() {
+    val broadcasts = listOf(
+      MidnightTvBlurb(
+        channelTag = "CH 00 // MIDNIGHT",
+        showTitle = "JUNES LATE-NIGHT SPECIAL",
+        forecastLine = "Everyday's great at your Junes — even past 12:00 AM.",
+        moodNote = "Bonus vibe: Treat yourself to an After School hangout tomorrow!"
+      ),
+      MidnightTvBlurb(
+        channelTag = "CH 04 // INABA WEATHER",
+        showTitle = "MAYUMI'S RAINY FORECAST",
+        forecastLine = "Heavy yellow fog drifting across the shopping district tonight.",
+        moodNote = "Indoor Tip: Great weather for catching up on Social Qualities."
+      ),
+      MidnightTvBlurb(
+        channelTag = "CH 07 // VELVET SHOPPING",
+        showTitle = "TANAKA'S SECRET BROADCAST",
+        forecastLine = "Limited-edition Arcana charisma boost — available only to night owls!",
+        moodNote = "Side Effect: May cause spontaneous note bursts."
+      ),
+      MidnightTvBlurb(
+        channelTag = "CH 11 // BEAR-Y NEWS",
+        showTitle = "TEDDIE'S MIDNIGHT REPORT",
+        forecastLine = "Un-bear-lievable bond energy detected near Yasogai High!",
+        moodNote = "Tip: Check in on any quiet Social Links soon."
+      ),
+      MidnightTvBlurb(
+        channelTag = "CH 99 // STATIC SIGNAL",
+        showTitle = "SHADOW SIGNAL TEST CARD",
+        forecastLine = "Color bars aligned. Sync pulse steady across P3, P4 & P5 modes.",
+        moodNote = "System Check: All broadcast channels nominal."
+      )
+    )
+    val picked = broadcasts.random()
+    soundEngine.playSlashTransition()
+    _midnightTvBlurb.value = picked
+  }
+
+  fun dismissMidnightTvBroadcast() {
+    _midnightTvBlurb.value = null
+    soundEngine.playUiBack()
+  }
+
+  fun resetDeveloperOverrides() {
+    soundEngine.playUiPress()
+    appPreferences.simulatedHourOverride = -1
+    _simulatedHourOverride.value = -1
+    _currentClockDate.value = Date()
+    appPreferences.p4WeatherOverrideKey = P4WeatherCondition.AUTO.key
+    _p4WeatherOverride.value = P4WeatherCondition.AUTO
+    appPreferences.crtScanlinesEnabled = false
+    _crtScanlinesEnabled.value = false
+    appPreferences.forceDayTransitionOnResume = false
+    _forceDayTransitionOnResume.value = false
+    showToast("DEV OVERRIDES RESET")
   }
 
   fun resetDailyOverlayLocks() {
@@ -1039,7 +1134,10 @@ class PersonaViewModel(
       _darkHourStrikeActive.value = false
     }
     if (isPreview) {
-      showToast("MIDNIGHT DARK HOUR SEQUENCE")
+      showToast(
+        if (themeMode.value == PersonaThemeMode.P3) "MIDNIGHT DARK HOUR SEQUENCE"
+        else "MIDNIGHT CHANNEL BROADCAST"
+      )
     }
   }
 

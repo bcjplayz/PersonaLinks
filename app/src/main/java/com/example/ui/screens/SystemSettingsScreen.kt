@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
+import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.ui.components.PersonaCtaButton
 import com.example.ui.components.PersonaSectionHeader
@@ -72,6 +73,8 @@ fun SystemSettingsScreen(
   developerSettingsEnabled: Boolean,
   simulatedHourOverride: Int,
   forceDayTransitionOnResume: Boolean,
+  p4WeatherOverride: P4WeatherCondition = P4WeatherCondition.AUTO,
+  crtScanlinesEnabled: Boolean = false,
   currentClockDate: Date,
   activeBondCount: Int,
   userEmail: String?,
@@ -84,6 +87,8 @@ fun SystemSettingsScreen(
   onToggleDeveloperSettings: (Boolean) -> Unit,
   onSelectSimulatedHour: (Int) -> Unit,
   onToggleForceDayTransition: (Boolean) -> Unit,
+  onSelectP4WeatherOverride: (P4WeatherCondition) -> Unit = {},
+  onToggleCrtScanlines: (Boolean) -> Unit = {},
   onPreviewDarkHour: () -> Unit,
   onPreviewDayTransition: () -> Unit,
   onPreviewTimeTransition: () -> Unit,
@@ -92,6 +97,8 @@ fun SystemSettingsScreen(
   onPreviewStatPulse: () -> Unit,
   onDrawVelvetFortune: () -> Unit,
   onTriggerNoteShower: () -> Unit,
+  onTriggerMidnightTvBroadcast: () -> Unit = {},
+  onResetDevOverrides: () -> Unit = {},
   onResetDailyLocks: () -> Unit,
   onForceCalendarSync: () -> Unit,
   onLoadAudioClick: () -> Unit,
@@ -458,7 +465,7 @@ fun SystemSettingsScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-              text = "DIRECT SCREEN & ANIMATION TESTS",
+              text = "QUICK THEME PREVIEW",
               style = TextStyle(
                 fontFamily = sectionLabelFont,
                 fontWeight = FontWeight.Black,
@@ -472,19 +479,77 @@ fun SystemSettingsScreen(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+              listOf(
+                PersonaThemeMode.P3 to "P3 RELOAD",
+                PersonaThemeMode.P4 to "P4 GOLDEN",
+                PersonaThemeMode.P5 to "P5 ROYAL"
+              ).forEach { (mode, shortLabel) ->
+                val isSelected = activeTheme == mode
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (isSelected) palette.accentMain else palette.inputBg)
+                    .border(
+                      1.5.dp,
+                      if (isSelected) palette.accentMain else palette.borderColor.copy(alpha = 0.55f),
+                      RoundedCornerShape(4.dp)
+                    )
+                    .clickable(role = Role.Button) { onSelectTheme(mode) }
+                    .minimumInteractiveComponentSize()
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .testTag("dev_quick_theme_${mode.key}"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = shortLabel,
+                    style = TextStyle(
+                      fontFamily = sectionLabelFont,
+                      fontWeight = FontWeight.ExtraBold,
+                      fontSize = 11.sp,
+                      color = if (isSelected) palette.onAccent else palette.textMain
+                    )
+                  )
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+              text = "DIRECT SCREEN & ANIMATION TESTS",
+              style = TextStyle(
+                fontFamily = sectionLabelFont,
+                fontWeight = FontWeight.Black,
+                fontSize = 12.5.sp,
+                letterSpacing = 0.6.sp,
+                color = palette.textMain
+              )
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            val midnightAnimLabel = if (activeTheme == PersonaThemeMode.P3) {
+              "DARK HOUR ANIMATION"
+            } else {
+              "MIDNIGHT CH. ANIMATION"
+            }
+            val midnightBtnBg = if (activeTheme == PersonaThemeMode.P3) Color(0xFF0A4D18) else Color(0xFF1F1C10)
+            val midnightBtnFg = if (activeTheme == PersonaThemeMode.P3) Color(0xFF56FF7A) else Color(0xFFFFEA38)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
               PersonaCtaButton(
                 text = toggleDarkHourLabel,
                 onClick = { onSelectSimulatedHour(if (isMidnightSimulated) -1 else 0) },
-                backgroundColor = if (isMidnightSimulated) palette.accentMain else Color(0xFF0A4D18),
-                contentColor = if (isMidnightSimulated) palette.onAccent else Color(0xFF56FF7A),
+                backgroundColor = if (isMidnightSimulated) palette.accentMain else midnightBtnBg,
+                contentColor = if (isMidnightSimulated) palette.onAccent else midnightBtnFg,
                 testTag = "btn_test_dark_hour_mode",
                 modifier = Modifier.weight(1f)
               )
               PersonaCtaButton(
-                text = "DARK HOUR ANIMATION",
+                text = midnightAnimLabel,
                 onClick = onPreviewDarkHour,
-                backgroundColor = Color(0xFF0A4D18),
-                contentColor = Color(0xFF56FF7A),
+                backgroundColor = midnightBtnBg,
+                contentColor = midnightBtnFg,
                 testTag = "btn_test_dark_hour",
                 modifier = Modifier.weight(1f)
               )
@@ -497,7 +562,7 @@ fun SystemSettingsScreen(
               PersonaCtaButton(
                 text = "PASSING DAY ANIMATION",
                 onClick = onPreviewDayTransition,
-                backgroundColor = Color(0xFF0047A8),
+                backgroundColor = if (activeTheme == PersonaThemeMode.P4) Color(0xFFFF8800) else Color(0xFF0047A8),
                 contentColor = Color.White,
                 testTag = "btn_test_day_transition",
                 modifier = Modifier.weight(1f)
@@ -568,12 +633,81 @@ fun SystemSettingsScreen(
               )
             }
             Spacer(modifier = Modifier.height(8.dp))
-            PersonaCtaButton(
-              text = "STAT PULSE (+3)",
-              onClick = onPreviewStatPulse,
-              backgroundColor = palette.cardBackground,
-              contentColor = palette.textMain,
-              testTag = "btn_test_stat_pulse"
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              PersonaCtaButton(
+                text = "STAT PULSE (+3)",
+                onClick = onPreviewStatPulse,
+                backgroundColor = palette.cardBackground,
+                contentColor = palette.textMain,
+                testTag = "btn_test_stat_pulse",
+                modifier = Modifier.weight(1f)
+              )
+              PersonaCtaButton(
+                text = "INABA MIDNIGHT TV",
+                onClick = onTriggerMidnightTvBroadcast,
+                backgroundColor = Color(0xFF1F1C10),
+                contentColor = Color(0xFFFFEA38),
+                testTag = "btn_dev_midnight_tv",
+                modifier = Modifier.weight(1f)
+              )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+              text = "P4 TV WEATHER & CRT PREVIEW",
+              style = TextStyle(
+                fontFamily = sectionLabelFont,
+                fontWeight = FontWeight.Black,
+                fontSize = 12.5.sp,
+                letterSpacing = 0.6.sp,
+                color = palette.textMain
+              )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              P4WeatherCondition.entries.forEach { weatherOpt ->
+                val selected = p4WeatherOverride == weatherOpt
+                Box(
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (selected) palette.accentMain else palette.inputBg)
+                    .border(
+                      1.5.dp,
+                      if (selected) palette.accentMain else palette.borderColor.copy(alpha = 0.55f),
+                      RoundedCornerShape(4.dp)
+                    )
+                    .clickable(role = Role.Button) {
+                      onSelectP4WeatherOverride(weatherOpt)
+                    }
+                    .minimumInteractiveComponentSize()
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("dev_weather_${weatherOpt.key}"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = weatherOpt.chipLabel,
+                    style = TextStyle(
+                      fontFamily = if (activeTheme == PersonaThemeMode.P3) CosmeticaFontFamily else PlusJakartaFontFamily,
+                      fontWeight = FontWeight.ExtraBold,
+                      fontSize = 11.sp,
+                      color = if (selected) palette.onAccent else palette.textMain
+                    )
+                  )
+                }
+              }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            AudioToggleRow(
+              title = "Retro CRT Scanlines",
+              subtitle = "Overlays faint television scanlines across the whole screen.",
+              checked = crtScanlinesEnabled,
+              onCheckedChange = onToggleCrtScanlines
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -668,6 +802,14 @@ fun SystemSettingsScreen(
                 modifier = Modifier.weight(1f)
               )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            PersonaCtaButton(
+              text = "RESET DEV OVERRIDES",
+              onClick = onResetDevOverrides,
+              backgroundColor = palette.cardBackground,
+              contentColor = palette.accentMain,
+              testTag = "btn_dev_reset_overrides"
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
             val (curPeriod, curDateStr, curClockStr) = remember(currentClockDate, afterSchoolStartMinutes) {

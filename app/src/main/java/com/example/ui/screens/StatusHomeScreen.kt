@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CalendarReminderSnapshot
+import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.model.SocialStat
@@ -58,6 +59,7 @@ import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.ArsenalFontFamily
 import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
+import com.example.ui.theme.LocalIsMidnightChannel
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P4Accent
@@ -72,6 +74,7 @@ fun StatusHomeScreen(
   recentLinks: List<SocialLink>,
   linksState: UiState<List<SocialLink>>,
   calendarSnapshot: CalendarReminderSnapshot,
+  p4Weather: P4WeatherCondition = P4WeatherCondition.SUNNY,
   onRequestCalendarPermission: () -> Unit,
   onOpenCalendarClick: () -> Unit,
   onQuickAddClick: () -> Unit,
@@ -81,6 +84,7 @@ fun StatusHomeScreen(
   modifier: Modifier = Modifier
 ) {
   val palette = LocalPersonaPalette.current
+  val isMidnightChannel = LocalIsMidnightChannel.current
   val isP3 = palette.mode == PersonaThemeMode.P3
   val isP4 = palette.mode == PersonaThemeMode.P4
   val isP5 = palette.mode == PersonaThemeMode.P5
@@ -100,11 +104,19 @@ fun StatusHomeScreen(
     isP4 -> Color(0xFFFFF8DF)
     else -> Color(0xFF17171B)
   }
-  val primaryTextColor = if (isP3) Color.White else palette.textMain
-  val secondaryTextColor = if (isP3) Color(0xFFD0E7FF) else palette.textMuted
+  val primaryTextColor = when {
+    isP3 -> Color.White
+    isP4 && isMidnightChannel -> Color(0xFFFFEA38)
+    else -> palette.textMain
+  }
+  val secondaryTextColor = when {
+    isP3 -> Color(0xFFD0E7FF)
+    isP4 && isMidnightChannel -> Color(0xFFD6C98F)
+    else -> palette.textMuted
+  }
   val accentHighlight = when {
     isP3 -> P3Accent
-    isP4 -> P4Accent
+    isP4 -> if (isMidnightChannel) Color(0xFFFFE600) else P4Accent
     else -> P5Accent
   }
 
@@ -122,53 +134,55 @@ fun StatusHomeScreen(
       ) {
         // Distinct Home Command Header
         item {
-          if (isP5) {
-            P5CampCommandHeader(onQuickAddClick = onQuickAddClick)
-          } else {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              PersonaSectionHeader(
-                title = "Home",
-                subtitle = "${themeMode.displayName} Overview",
-                modifier = Modifier.weight(1f)
-              )
-
-              // Quick "+ NEW LINK" button
+          when {
+            isP5 -> P5CampCommandHeader(onQuickAddClick = onQuickAddClick)
+            isP4 -> P4InabaCommandHeader(onQuickAddClick = onQuickAddClick)
+            else -> {
               Row(
-                modifier = Modifier
-                  .heightIn(min = 48.dp)
-                  .graphicsLayer {
-                    if (isP3) rotationZ = -0.8f
-                  }
-                  .clip(RoundedCornerShape(3.dp))
-                  .background(palette.accentMain)
-                  .border(1.8.dp, if (isP3) Color(0xFF010B28) else palette.borderColor, RoundedCornerShape(3.dp))
-                  .clickable(role = Role.Button, onClick = onQuickAddClick)
-                  .minimumInteractiveComponentSize()
-                  .padding(horizontal = 12.dp, vertical = 8.dp)
-                  .testTag("home_quick_add_btn"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                Icon(
-                  imageVector = Icons.Default.Add,
-                  contentDescription = null,
-                  tint = palette.onAccent,
-                  modifier = Modifier.size(18.dp)
+                PersonaSectionHeader(
+                  title = "Home",
+                  subtitle = "${themeMode.displayName} Overview",
+                  modifier = Modifier.weight(1f)
                 )
-                Text(
-                  text = "NEW LINK",
-                  style = TextStyle(
-                    fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    letterSpacing = 0.6.sp,
-                    color = palette.onAccent
+
+                // Quick "+ NEW LINK" button
+                Row(
+                  modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .graphicsLayer {
+                      if (isP3) rotationZ = -0.8f
+                    }
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(palette.accentMain)
+                    .border(1.8.dp, if (isP3) Color(0xFF010B28) else palette.borderColor, RoundedCornerShape(3.dp))
+                    .clickable(role = Role.Button, onClick = onQuickAddClick)
+                    .minimumInteractiveComponentSize()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("home_quick_add_btn"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    tint = palette.onAccent,
+                    modifier = Modifier.size(18.dp)
                   )
-                )
+                  Text(
+                    text = "NEW LINK",
+                    style = TextStyle(
+                      fontFamily = if (isP3) CosmeticaFontFamily else AntonFontFamily,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 15.sp,
+                      letterSpacing = 0.6.sp,
+                      color = palette.onAccent
+                    )
+                  )
+                }
               }
             }
           }
@@ -182,18 +196,33 @@ fun StatusHomeScreen(
               onOpenCalendarClick = onOpenCalendarClick
             )
           }
+        } else if (isP4) {
+          item {
+            P4InabaForecastCountdownCard(
+              weather = p4Weather,
+              calendarSnapshot = calendarSnapshot,
+              onRequestCalendarPermission = onRequestCalendarPermission,
+              onOpenCalendarClick = onOpenCalendarClick
+            )
+          }
         }
 
         // Bonds Summary Strip (Active / Maxed / Reversed)
         item {
-          if (isP5) {
-            P5CampCooperationCard(
+          when {
+            isP5 -> P5CampCooperationCard(
               activeCount = activeCount,
               maxedCount = maxedCount,
               reversedCount = reversedCount,
               onViewAllBondsClick = onViewAllBondsClick
             )
-          } else {
+            isP4 -> P4InabaSocialSummaryCard(
+              activeCount = activeCount,
+              maxedCount = maxedCount,
+              reversedCount = reversedCount,
+              onViewAllBondsClick = onViewAllBondsClick
+            )
+            else -> {
             Column(
               modifier = Modifier
                 .fillMaxWidth()
@@ -293,18 +322,24 @@ fun StatusHomeScreen(
                 )
               }
             }
+            }
           }
         }
 
         // Social Stats Snapshot Card (clickable -> Stats tab)
         item {
-          if (isP5) {
-            P5CampParametersCard(
+          when {
+            isP5 -> P5CampParametersCard(
               statDefs = statDefs,
               statsMap = statsMap,
               onOpenStatsClick = onOpenStatsClick
             )
-          } else {
+            isP4 -> P4InabaQualitiesCard(
+              statDefs = statDefs,
+              statsMap = statsMap,
+              onOpenStatsClick = onOpenStatsClick
+            )
+            else -> {
             Column(
               modifier = Modifier
                 .fillMaxWidth()
@@ -433,6 +468,7 @@ fun StatusHomeScreen(
                   }
                 }
               }
+            }
             }
           }
         }

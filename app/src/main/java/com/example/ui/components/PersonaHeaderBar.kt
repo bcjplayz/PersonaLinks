@@ -57,6 +57,7 @@ import com.example.data.UpcomingCalendarReminder
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.MoonPhaseInfo
+import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.ArsenalFontFamily
@@ -80,6 +81,7 @@ fun PersonaHeaderBar(
   currentDate: Date,
   afterSchoolStartMinutes: Int,
   upcomingReminder: UpcomingCalendarReminder? = null,
+  p4WeatherOverride: P4WeatherCondition = P4WeatherCondition.AUTO,
   onDateTimeClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -104,6 +106,21 @@ fun PersonaHeaderBar(
       moon = moon,
       isDarkHour = isDarkHour || period == DayPeriod.DARK_HOUR,
       isWeekend = isWeekend,
+      onDateTimeClick = onDateTimeClick,
+      modifier = modifier
+    )
+    return
+  }
+
+  if (palette.mode == PersonaThemeMode.P4) {
+    P4GoldenHeaderBar(
+      currentDate = currentDate,
+      calStr = calStr,
+      dayStr = dayStr,
+      clockStr = clockStr,
+      period = period,
+      p4WeatherOverride = p4WeatherOverride,
+      upcomingReminder = upcomingReminder,
       onDateTimeClick = onDateTimeClick,
       modifier = modifier
     )

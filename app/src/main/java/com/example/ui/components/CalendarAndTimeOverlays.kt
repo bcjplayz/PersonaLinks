@@ -86,6 +86,7 @@ import com.example.data.CalendarEventSource
 import com.example.data.CalendarReminderSnapshot
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
+import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.CosmeticaFontFamily
@@ -126,9 +127,17 @@ private val FLOATING_DARK_HOUR_CLOCKS = listOf(
 @Composable
 fun DarkHourTransitionOverlay(
   visible: Boolean,
+  themeMode: PersonaThemeMode = LocalPersonaPalette.current.mode,
   onDismiss: () -> Unit
 ) {
   if (!visible) return
+  if (themeMode != PersonaThemeMode.P3) {
+    MidnightChannelTransitionOverlay(
+      visible = visible,
+      onDismiss = onDismiss
+    )
+    return
+  }
 
   BackHandler(enabled = true) { onDismiss() }
 
@@ -464,9 +473,19 @@ private data class DayRailEntry(
 @Composable
 fun DayTransitionOverlay(
   date: Date?,
+  themeMode: PersonaThemeMode = LocalPersonaPalette.current.mode,
+  p4Weather: P4WeatherCondition = P4WeatherCondition.SUNNY,
   onDismiss: () -> Unit
 ) {
   if (date == null) return
+  if (themeMode == PersonaThemeMode.P4) {
+    P4DayTransitionContent(
+      date = date,
+      weather = p4Weather,
+      onDismiss = onDismiss
+    )
+    return
+  }
 
   BackHandler(enabled = true) { onDismiss() }
 

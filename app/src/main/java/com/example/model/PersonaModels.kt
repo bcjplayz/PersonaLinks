@@ -374,3 +374,44 @@ object LunarClockHelper {
     return dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
   }
 }
+
+enum class P4WeatherCondition(
+  val key: String,
+  val chipLabel: String,
+  val forecastHeadline: String
+) {
+  AUTO("auto", "Auto", "LIVE FORECAST"),
+  SUNNY("sunny", "Sunny", "SUNNY / CLEAR"),
+  CLOUDY("cloudy", "Cloudy", "OVERCAST SKY"),
+  RAINY("rainy", "Rainy", "INABA RAIN"),
+  MIDNIGHT_FOG("foggy", "Foggy", "MIDNIGHT FOG");
+
+  companion object {
+    fun fromKey(raw: String?): P4WeatherCondition =
+      entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: AUTO
+
+    fun resolveFor(
+      override: P4WeatherCondition,
+      period: DayPeriod,
+      date: Date = Date()
+    ): P4WeatherCondition {
+      if (override != AUTO) return override
+      if (period == DayPeriod.DARK_HOUR) return MIDNIGHT_FOG
+      val cal = Calendar.getInstance().apply { time = date }
+      val seed = (cal.get(Calendar.YEAR) * 367 + cal.get(Calendar.DAY_OF_YEAR)) % 7
+      return when (seed) {
+        2, 5 -> CLOUDY
+        4 -> RAINY
+        else -> SUNNY
+      }
+    }
+  }
+}
+
+data class MidnightTvBlurb(
+  val channelTag: String,
+  val showTitle: String,
+  val forecastLine: String,
+  val moodNote: String
+)
+

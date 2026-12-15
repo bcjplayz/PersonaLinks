@@ -78,6 +78,7 @@ import com.example.ui.theme.ArsenalFontFamily
 import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
+import com.example.ui.theme.LocalIsMidnightChannel
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.P3Accent
 import com.example.ui.theme.P4Accent
@@ -98,6 +99,7 @@ fun P3RListBackdrop(
 ) {
   val palette = LocalPersonaPalette.current
   val isDarkHour = LocalIsDarkHour.current
+  val isMidnightChannel = LocalIsMidnightChannel.current
   val textMeasurer = rememberTextMeasurer()
   val watermarkLayout = remember(isDarkHour, textMeasurer) {
     textMeasurer.measure(
@@ -287,24 +289,38 @@ fun P3RListBackdrop(
           if (w <= 1f || h <= 1f) return@Canvas
           val floatY = sin(driftPhase * 2.0 * PI).toFloat() * 7.dp.toPx()
 
-          // Sunny Inaba canary-yellow & lime-gold vertical glow (matching Stats__1__9b119075.jpg)
-          drawRect(
-            brush = Brush.verticalGradient(
-              colors = listOf(
-                Color(0xFFFFF438),
-                Color(0xFFF6FA46),
-                Color(0xFFE8FA4A),
-                Color(0xFFFFDC00)
+          if (isMidnightChannel) {
+            // Moody Midnight Channel CRT glow (12:00 AM - 12:59 AM or simulated)
+            drawRect(
+              brush = Brush.verticalGradient(
+                colors = listOf(
+                  Color(0xFF141317),
+                  Color(0xFF1D1A0E),
+                  Color(0xFF27220D),
+                  Color(0xFF121115)
+                )
               )
             )
-          )
+          } else {
+            // Sunny Inaba canary-yellow & lime-gold vertical glow
+            drawRect(
+              brush = Brush.verticalGradient(
+                colors = listOf(
+                  Color(0xFFFFF438),
+                  Color(0xFFF6FA46),
+                  Color(0xFFE8FA4A),
+                  Color(0xFFFFDC00)
+                )
+              )
+            )
+          }
 
           // Top horizontal Midnight-Channel rainbow TV stripe bar
-          val stripeTopH = 26.dp.toPx()
+          val stripeTopH = 22.dp.toPx()
           val stripeH = stripeTopH / P4RainbowColors.size.toFloat()
           P4RainbowColors.forEachIndexed { idx, stripeColor ->
             drawRect(
-              color = stripeColor.copy(alpha = 0.90f),
+              color = stripeColor.copy(alpha = if (isMidnightChannel) 0.72f else 0.90f),
               topLeft = Offset(0f, idx * stripeH),
               size = Size(w, stripeH + 0.5f)
             )
@@ -319,7 +335,9 @@ fun P3RListBackdrop(
               val ty = stripeTopH + 22.dp.toPx() + row * (tileSize + tileGap) + floatY * (if (col % 2 == 0) 0.6f else -0.4f)
               val tileAlpha = (0.08f + ((col + row) % 3) * 0.03f + 0.03f * pulsePhase).coerceIn(0.05f, 0.22f)
               drawRoundRect(
-                color = Color.White.copy(alpha = tileAlpha),
+                color = (if (isMidnightChannel) Color(0xFFFFE600) else Color.White).copy(
+                  alpha = if (isMidnightChannel) tileAlpha * 0.6f else tileAlpha
+                ),
                 topLeft = Offset(tx, ty),
                 size = Size(tileSize, tileSize),
                 cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx())
@@ -328,16 +346,20 @@ fun P3RListBackdrop(
           }
 
           // Horizontal subtle alternating TV scanline dividers
-          val stepY = 74.dp.toPx()
-          var yCursor = stripeTopH + 60.dp.toPx()
+          val stepY = if (isMidnightChannel) 18.dp.toPx() else 74.dp.toPx()
+          var yCursor = stripeTopH + if (isMidnightChannel) 10.dp.toPx() else 60.dp.toPx()
           var lineIdx = 0
           while (yCursor < h) {
-            val lineCol = if (lineIdx % 2 == 0) Color(0xFF00A84E) else Color(0xFFFF8800)
+            val lineCol = if (isMidnightChannel) {
+              if (lineIdx % 3 == 0) Color(0xFFFFE600) else Color.Black
+            } else {
+              if (lineIdx % 2 == 0) Color(0xFF00A84E) else Color(0xFFFF8800)
+            }
             drawLine(
-              color = lineCol.copy(alpha = 0.24f),
+              color = lineCol.copy(alpha = if (isMidnightChannel) 0.14f else 0.24f),
               start = Offset(0f, yCursor),
               end = Offset(w, yCursor),
-              strokeWidth = 1.5.dp.toPx()
+              strokeWidth = if (isMidnightChannel) 1.dp.toPx() else 1.5.dp.toPx()
             )
             yCursor += stepY
             lineIdx += 1
@@ -348,7 +370,7 @@ fun P3RListBackdrop(
             center = Offset(w - 34.dp.toPx(), stripeTopH + 22.dp.toPx()),
             petalRadius = 26.dp.toPx(),
             rotationDeg = slowSpin,
-            alpha = 0.92f
+            alpha = if (isMidnightChannel) 0.72f else 0.92f
           )
         }
       }

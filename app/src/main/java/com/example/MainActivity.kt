@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +76,7 @@ import com.example.data.signOutUser
 import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.MainTab
+import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
 import com.example.ui.components.AddEditBondDialog
@@ -86,6 +88,7 @@ import com.example.ui.components.ContractAwakeningOverlay
 import com.example.ui.components.DarkHourTransitionOverlay
 import com.example.ui.components.DayTransitionOverlay
 import com.example.ui.components.EventMemoryDialog
+import com.example.ui.components.MidnightTvBroadcastDialog
 import com.example.ui.components.MusicNoteParticlesLayer
 import com.example.ui.components.NoteParticle
 import com.example.ui.components.PersonaCalendarDialog
@@ -105,6 +108,7 @@ import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
 import com.example.ui.theme.LocalIsDarkHour
+import com.example.ui.theme.LocalIsMidnightChannel
 import com.example.ui.theme.LocalPersonaPalette
 import com.example.ui.theme.SLinkTheme
 import com.example.viewmodel.PersonaViewModel
@@ -229,6 +233,9 @@ fun SLinkMainApp(
   val calendarModalVisible by viewModel.calendarModalVisible.collectAsStateWithLifecycle()
   val calendarSnapshot by viewModel.calendarSnapshot.collectAsStateWithLifecycle()
   val velvetFortune by viewModel.velvetFortune.collectAsStateWithLifecycle()
+  val p4WeatherOverride by viewModel.p4WeatherOverride.collectAsStateWithLifecycle()
+  val crtScanlinesEnabled by viewModel.crtScanlinesEnabled.collectAsStateWithLifecycle()
+  val midnightTvBlurb by viewModel.midnightTvBlurb.collectAsStateWithLifecycle()
 
   val calendarPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -241,9 +248,20 @@ fun SLinkMainApp(
     }
   }
 
-  val isDarkHour = remember(themeMode, currentClockDate, afterSchoolStartMinutes) {
-    themeMode == PersonaThemeMode.P3 &&
-      LunarClockHelper.currentPeriodAndClock(currentClockDate, afterSchoolStartMinutes).first == DayPeriod.DARK_HOUR
+  val activePeriod = remember(currentClockDate, afterSchoolStartMinutes) {
+    LunarClockHelper.currentPeriodAndClock(currentClockDate, afterSchoolStartMinutes).first
+  }
+
+  val isDarkHour = remember(themeMode, activePeriod) {
+    themeMode == PersonaThemeMode.P3 && activePeriod == DayPeriod.DARK_HOUR
+  }
+
+  val isMidnightChannel = remember(themeMode, activePeriod) {
+    themeMode == PersonaThemeMode.P4 && activePeriod == DayPeriod.DARK_HOUR
+  }
+
+  val resolvedP4Weather = remember(p4WeatherOverride, activePeriod, currentClockDate) {
+    P4WeatherCondition.resolveFor(p4WeatherOverride, activePeriod, currentClockDate)
   }
 
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -342,7 +360,10 @@ fun SLinkMainApp(
   }
 
   SLinkTheme(mode = themeMode) {
-    CompositionLocalProvider(LocalIsDarkHour provides isDarkHour) {
+    CompositionLocalProvider(
+      LocalIsDarkHour provides isDarkHour,
+      LocalIsMidnightChannel provides isMidnightChannel
+    ) {
       val palette = LocalPersonaPalette.current
 
       Box(
@@ -356,6 +377,7 @@ fun SLinkMainApp(
             currentDate = currentClockDate,
             afterSchoolStartMinutes = afterSchoolStartMinutes,
             upcomingReminder = calendarSnapshot.primaryReminder,
+            p4WeatherOverride = p4WeatherOverride,
             onDateTimeClick = { viewModel.openCalendarModal() },
             modifier = Modifier.zIndex(2f)
           )
@@ -368,6 +390,7 @@ fun SLinkMainApp(
               recentLinks = recentLinks,
               linksState = linksState,
               calendarSnapshot = calendarSnapshot,
+              p4Weather = resolvedP4Weather,
               onRequestCalendarPermission = {
                 calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
               },
@@ -448,6 +471,8 @@ fun SLinkMainApp(
                 developerSettingsEnabled = developerSettingsEnabled,
                 simulatedHourOverride = simulatedHourOverride,
                 forceDayTransitionOnResume = forceDayTransitionOnResume,
+                p4WeatherOverride = p4WeatherOverride,
+                crtScanlinesEnabled = crtScanlinesEnabled,
                 currentClockDate = currentClockDate,
                 activeBondCount = activeBondCount,
                 userEmail = userEmail,
@@ -460,6 +485,8 @@ fun SLinkMainApp(
                 onToggleDeveloperSettings = { viewModel.setDeveloperSettingsEnabled(it) },
                 onSelectSimulatedHour = { viewModel.setSimulatedHourOverride(it) },
                 onToggleForceDayTransition = { viewModel.setForceDayTransitionOnResume(it) },
+                onSelectP4WeatherOverride = { viewModel.setP4WeatherOverride(it) },
+                onToggleCrtScanlines = { viewModel.setCrtScanlinesEnabled(it) },
                 onPreviewDarkHour = { viewModel.triggerDarkHourStrike(isPreview = true) },
                 onPreviewDayTransition = { viewModel.triggerDayTransition(currentClockDate) },
                 onPreviewTimeTransition = { viewModel.triggerTimeTransition() },
@@ -475,6 +502,8 @@ fun SLinkMainApp(
                   spawnNoteBurst(Offset(w * 0.75f, h * 0.55f), 3)
                   viewModel.playNoteShowerSfx()
                 },
+                onTriggerMidnightTvBroadcast = { viewModel.triggerMidnightTvBroadcast() },
+                onResetDevOverrides = { viewModel.resetDeveloperOverrides() },
                 onResetDailyLocks = { viewModel.resetDailyOverlayLocks() },
                 onForceCalendarSync = {
                   viewModel.refreshCalendarReminders()
@@ -586,8 +615,11 @@ fun SLinkMainApp(
         )
       }
 
-      // P3R Diagonal Slash Time-Change Transition
-      TimeTransitionOverlay(period = timeSlashPeriod)
+      // P3R Diagonal Slash / P4G Channel-Flip Time-Change Transition
+      TimeTransitionOverlay(
+        period = timeSlashPeriod,
+        p4Weather = resolvedP4Weather
+      )
 
       // Interactive Calendar Modal
       if (calendarModalVisible) {
@@ -612,15 +644,18 @@ fun SLinkMainApp(
         )
       }
 
-      // Midnight Dark Hour Strike Overlay (fires at 00:00 or preview)
+      // Midnight Dark Hour (P3) / Midnight Channel (P4/P5) Overlay
       DarkHourTransitionOverlay(
         visible = darkHourStrikeActive,
+        themeMode = themeMode,
         onDismiss = { viewModel.dismissDarkHourStrike() }
       )
 
-      // P3 Reload Day Transition Screen (fires on first open after 1:00 AM or preview)
+      // Day Transition Screen (P3 Reload / P4G Forecast Calendar Slide)
       DayTransitionOverlay(
         date = dayTransitionTarget,
+        themeMode = themeMode,
+        p4Weather = resolvedP4Weather,
         onDismiss = { viewModel.dismissDayTransition() }
       )
 
@@ -733,6 +768,38 @@ fun SLinkMainApp(
           onDrawAgain = { viewModel.drawVelvetFortune() },
           onDismiss = { viewModel.dismissVelvetFortune() }
         )
+      }
+
+      // Inaba Midnight TV Broadcast Dialog (Developer Fun Extra)
+      midnightTvBlurb?.let { blurb ->
+        MidnightTvBroadcastDialog(
+          blurb = blurb,
+          onZapChannel = { viewModel.triggerMidnightTvBroadcast() },
+          onDismiss = { viewModel.dismissMidnightTvBroadcast() }
+        )
+      }
+
+      // Non-blocking Retro CRT Scanlines overlay when toggled in Developer Settings
+      if (developerSettingsEnabled && crtScanlinesEnabled) {
+        Canvas(
+          modifier = Modifier
+            .fillMaxSize()
+            .zIndex(99f)
+        ) {
+          val w = size.width
+          val h = size.height
+          val step = 5.dp.toPx()
+          var y = 0f
+          while (y < h) {
+            drawLine(
+              color = Color.Black.copy(alpha = 0.08f),
+              start = Offset(0f, y),
+              end = Offset(w, y),
+              strokeWidth = 1.dp.toPx()
+            )
+            y += step
+          }
+        }
       }
     }
     }

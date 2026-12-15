@@ -2306,13 +2306,43 @@ private fun P4RankUpCinematicOverlay(
       val w = size.width
       val h = size.height
       if (w <= 1f || h <= 1f) return@Canvas
+
+      // Radiating warm sunbeam wedges centered behind card
+      val sunCenter = Offset(w * 0.5f, h * 0.38f)
+      val beamReach = size.maxDimension * 0.85f
+      val sweep = rankEnter.value.coerceIn(0f, 1f)
+      for (i in 0 until 12) {
+        val a1 = ((i * 30f) + slowSpin * 0.35f) * (kotlin.math.PI.toFloat() / 180f)
+        val a2 = ((i * 30f + 13f) + slowSpin * 0.35f) * (kotlin.math.PI.toFloat() / 180f)
+        val rayPath = Path().apply {
+          moveTo(sunCenter.x, sunCenter.y)
+          lineTo(sunCenter.x + kotlin.math.cos(a1) * beamReach, sunCenter.y + kotlin.math.sin(a1) * beamReach)
+          lineTo(sunCenter.x + kotlin.math.cos(a2) * beamReach, sunCenter.y + kotlin.math.sin(a2) * beamReach)
+          close()
+        }
+        drawPath(rayPath, color = Color.White.copy(alpha = 0.14f * sweep))
+      }
+
+      // Subtle horizontal broadcast scanlines
+      var scanY = 0f
+      val scanStep = 10.dp.toPx()
+      while (scanY < h) {
+        drawLine(
+          color = Color.Black.copy(alpha = 0.04f),
+          start = Offset(0f, scanY),
+          end = Offset(w, scanY),
+          strokeWidth = 1.dp.toPx()
+        )
+        scanY += scanStep
+      }
+
       val stripeBandH = 34.dp.toPx()
       val eachH = stripeBandH / P4RainbowColors.size.toFloat()
       P4RainbowColors.forEachIndexed { idx, col ->
         drawRect(
-          color = col.copy(alpha = 0.88f),
+          color = col.copy(alpha = 0.90f),
           topLeft = Offset(0f, h * 0.10f + idx * eachH),
-          size = Size(w * rankEnter.value.coerceIn(0f, 1f), eachH + 0.5f)
+          size = Size(w * sweep, eachH + 0.5f)
         )
       }
       drawP4FlowerIcon(
@@ -3742,7 +3772,10 @@ private fun P3OkButton(
 }
 
 @Composable
-fun TimeTransitionOverlay(period: DayPeriod?) {
+fun TimeTransitionOverlay(
+  period: DayPeriod?,
+  p4Weather: com.example.model.P4WeatherCondition = com.example.model.P4WeatherCondition.SUNNY
+) {
   if (period == null) return
 
   val palette = LocalPersonaPalette.current
@@ -3754,9 +3787,18 @@ fun TimeTransitionOverlay(period: DayPeriod?) {
     slashProgress.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
   }
 
+  val p = slashProgress.value
+  if (palette.mode == PersonaThemeMode.P4) {
+    P4TimeTransitionContent(
+      period = period,
+      progress = p,
+      weather = p4Weather
+    )
+    return
+  }
+
   val moon = remember(period) { LunarClockHelper.getMoonPhase() }
   val (_, dateStr, _) = remember(period) { LunarClockHelper.currentPeriodAndClock() }
-  val p = slashProgress.value
   val slashTopColor = when (palette.mode) {
     PersonaThemeMode.P3 -> Color(0xFF00C8FF)
     PersonaThemeMode.P4 -> Color(0xFFFFD600)
@@ -4311,7 +4353,7 @@ fun ConfirmActionDialog(
 }
 
 @Composable
-private fun DialogButton(
+internal fun DialogButton(
   text: String,
   onClick: () -> Unit,
   backgroundColor: Color,

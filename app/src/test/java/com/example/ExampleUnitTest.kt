@@ -101,4 +101,42 @@ class ExampleUnitTest {
     assertEquals("Dark Hour", period.titleFor(PersonaThemeMode.P3))
     assertEquals("Midnight Channel", period.titleFor(PersonaThemeMode.P5))
   }
+
+  @Test
+  fun p4WeatherResolution_respectsOverrideAndMidnightFog() {
+    val daytime = Calendar.getInstance().apply {
+      set(2026, Calendar.DECEMBER, 15, 15, 15, 0)
+    }.time
+    assertEquals(
+      com.example.model.P4WeatherCondition.MIDNIGHT_FOG,
+      com.example.model.P4WeatherCondition.resolveFor(
+        com.example.model.P4WeatherCondition.AUTO,
+        DayPeriod.DARK_HOUR,
+        daytime
+      )
+    )
+    assertEquals(
+      com.example.model.P4WeatherCondition.RAINY,
+      com.example.model.P4WeatherCondition.resolveFor(
+        com.example.model.P4WeatherCondition.RAINY,
+        DayPeriod.DARK_HOUR,
+        daytime
+      )
+    )
+    val autoDay = com.example.model.P4WeatherCondition.resolveFor(
+      com.example.model.P4WeatherCondition.AUTO,
+      DayPeriod.AFTER_SCHOOL,
+      daytime
+    )
+    assertNotEquals(com.example.model.P4WeatherCondition.AUTO, autoDay)
+    assertNotEquals(com.example.model.P4WeatherCondition.MIDNIGHT_FOG, autoDay)
+    assertEquals(
+      com.example.model.P4WeatherCondition.CLOUDY,
+      com.example.model.P4WeatherCondition.fromKey("cloudy")
+    )
+    assertEquals(
+      com.example.model.P4WeatherCondition.AUTO,
+      com.example.model.P4WeatherCondition.fromKey("unknown")
+    )
+  }
 }
