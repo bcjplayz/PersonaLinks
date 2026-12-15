@@ -23,8 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Sync
+import com.example.ui.theme.PersonaIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -282,7 +281,7 @@ fun P5PalaceCountdownCard(
           verticalAlignment = Alignment.CenterVertically
         ) {
           Icon(
-            imageVector = Icons.Default.Sync,
+            imageVector = PersonaIcons.Sync,
             contentDescription = null,
             tint = Color.Black,
             modifier = Modifier.size(15.dp)
@@ -317,7 +316,7 @@ fun P5PalaceCountdownCard(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Icon(
-          imageVector = Icons.Default.CalendarMonth,
+          imageVector = PersonaIcons.CalendarMonth,
           contentDescription = null,
           tint = Color.White,
           modifier = Modifier.size(15.dp)

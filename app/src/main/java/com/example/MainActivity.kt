@@ -25,17 +25,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Star
+import com.example.ui.theme.PersonaIcons
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -936,7 +931,7 @@ private fun MiniMusicPlayerBar(
         contentAlignment = Alignment.Center
       ) {
         Icon(
-          imageVector = if (playbackState.isPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
+          imageVector = if (playbackState.isPlaying) PersonaIcons.GraphicEq else PersonaIcons.MusicNote,
           contentDescription = null,
           tint = accent,
           modifier = Modifier.size(18.dp)
@@ -976,7 +971,7 @@ private fun MiniMusicPlayerBar(
           .testTag("mini_player_play_pause_btn")
       ) {
         Icon(
-          imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+          imageVector = if (playbackState.isPlaying) PersonaIcons.Pause else Icons.Default.PlayArrow,
           contentDescription = if (playbackState.isPlaying) "Pause OST" else "Play OST",
           tint = accent
         )
@@ -989,7 +984,7 @@ private fun MiniMusicPlayerBar(
           .testTag("mini_player_next_btn")
       ) {
         Icon(
-          imageVector = Icons.Default.SkipNext,
+          imageVector = PersonaIcons.SkipNext,
           contentDescription = "Next OST track",
           tint = Color.White
         )
@@ -1054,10 +1049,10 @@ private fun PersonaBottomNavBar(
         val isSelected = tab == selectedTab
         val icon = when (tab) {
           MainTab.STATUS -> Icons.Default.Home
-          MainTab.BONDS -> Icons.Default.Group
-          MainTab.ARCANA -> Icons.Default.AutoStories
+          MainTab.BONDS -> PersonaIcons.Group
+          MainTab.ARCANA -> PersonaIcons.AutoStories
           MainTab.STATS -> Icons.Default.Star
-          MainTab.MUSIC -> Icons.Default.MusicNote
+          MainTab.MUSIC -> PersonaIcons.MusicNote
           MainTab.SYSTEM -> Icons.Default.Settings
         }
         val tint = if (isSelected) activeTintColor else palette.navInactive

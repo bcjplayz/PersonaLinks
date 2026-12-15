@@ -5,48 +5,28 @@ import com.example.model.OstSectionKey
 import com.example.model.OstTrack
 import com.example.model.OstVersionTier
 import com.example.model.PersonaThemeMode
-import com.squareup.moshi.Json
-import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
-import retrofit2.Retrofit
-import retrofit2.converter.moshi.MoshiConverterFactory
-import retrofit2.http.GET
-import retrofit2.http.Query
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-data class ItunesSearchResponse(
-  @Json(name = "resultCount") val resultCount: Int = 0,
-  @Json(name = "results") val results: List<ItunesSongDto> = emptyList()
-)
-
 data class ItunesSongDto(
-  @Json(name = "trackId") val trackId: Long? = null,
-  @Json(name = "trackName") val trackName: String? = null,
-  @Json(name = "artistName") val artistName: String? = null,
-  @Json(name = "collectionName") val collectionName: String? = null,
-  @Json(name = "artworkUrl100") val artworkUrl100: String? = null,
-  @Json(name = "previewUrl") val previewUrl: String? = null,
-  @Json(name = "trackViewUrl") val trackViewUrl: String? = null,
-  @Json(name = "trackTimeMillis") val trackTimeMillis: Long? = null,
-  @Json(name = "trackNumber") val trackNumber: Int? = null
+  val trackId: Long? = null,
+  val trackName: String? = null,
+  val artistName: String? = null,
+  val collectionName: String? = null,
+  val artworkUrl100: String? = null,
+  val previewUrl: String? = null,
+  val trackViewUrl: String? = null,
+  val trackTimeMillis: Long? = null,
+  val trackNumber: Int? = null
 )
-
-interface ItunesMusicApi {
-  @GET("search")
-  suspend fun searchSongs(
-    @Query("term") term: String,
-    @Query("media") media: String = "music",
-    @Query("entity") entity: String = "song",
-    @Query("limit") limit: Int = 60,
-    @Query("country") country: String = "US"
-  ): ItunesSearchResponse
-}
 
 class OstCatalogRepository(
   private val appPreferences: AppPreferences
@@ -58,19 +38,28 @@ class OstCatalogRepository(
       .build()
   }
 
-  private val moshi: Moshi by lazy {
-    Moshi.Builder()
-      .addLast(KotlinJsonAdapterFactory())
+  private fun fetchItunesSongs(term: String, limit: Int): List<ItunesSongDto> {
+    val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
+      .addQueryParameter("term", term)
+      .addQueryParameter("media", "music")
+      .addQueryParameter("entity", "song")
+      .addQueryParameter("limit", limit.toString())
+      .addQueryParameter("country", "US")
       .build()
-  }
 
-  private val api: ItunesMusicApi by lazy {
-    Retrofit.Builder()
-      .baseUrl("https://itunes.apple.com/")
-      .client(okHttpClient)
-      .addConverterFactory(MoshiConverterFactory.create(moshi))
+    val request = Request.Builder()
+      .url(url)
+      .get()
       .build()
-      .create(ItunesMusicApi::class.java)
+
+    okHttpClient.newCall(request).execute().use { response ->
+      if (!response.isSuccessful) {
+        throw IOException("HTTP ${response.code} from iTunes catalog")
+      }
+      val body = response.body?.string().orEmpty()
+      if (body.isBlank()) return emptyList()
+      return OstCatalogParsing.parseItunesSearchJson(body)
+    }
   }
 
   fun loadCachedCatalog(): Map<String, List<OstTrack>> {
@@ -116,8 +105,8 @@ class OstCatalogRepository(
       val terms = OstCatalogParsing.searchTermsFor(section.game, section.version)
       val collected = linkedMapOf<String, OstTrack>()
       for (term in terms) {
-        val response = api.searchSongs(term = term, limit = 60)
-        val mapped = response.results.mapNotNull { dto ->
+        val results = fetchItunesSongs(term = term, limit = 60)
+        val mapped = results.mapNotNull { dto ->
           OstCatalogParsing.mapDtoToTrack(dto, section.game, section.version)
         }
         mapped.forEach { track ->
@@ -162,8 +151,8 @@ class OstCatalogRepository(
         PersonaThemeMode.P4 -> if (section.version == OstVersionTier.REMAKE) "Persona 4 Golden" else "Persona 4"
         PersonaThemeMode.P3 -> if (section.version == OstVersionTier.REMAKE) "Persona 3 Reload" else "Persona 3"
       }
-      val response = api.searchSongs(term = "$gamePrefix $cleanQuery", limit = 30)
-      val tracks = response.results.mapNotNull { dto ->
+      val results = fetchItunesSongs(term = "$gamePrefix $cleanQuery", limit = 30)
+      val tracks = results.mapNotNull { dto ->
         OstCatalogParsing.mapDtoToTrack(dto, section.game, section.version)
       }.filter {
         OstCatalogParsing.matchesGameLoose(it.albumTitle, it.title, it.artist, section.game)
@@ -181,6 +170,37 @@ class OstCatalogRepository(
 }
 
 object OstCatalogParsing {
+  fun parseItunesSearchJson(rawJson: String): List<ItunesSongDto> {
+    return try {
+      val root = JSONObject(rawJson)
+      val arr = root.optJSONArray("results") ?: return emptyList()
+      buildList {
+        for (i in 0 until arr.length()) {
+          val obj = arr.optJSONObject(i) ?: continue
+          add(
+            ItunesSongDto(
+              trackId = if (obj.has("trackId") && !obj.isNull("trackId")) obj.optLong("trackId") else null,
+              trackName = obj.optString("trackName", "").takeIf { it.isNotBlank() },
+              artistName = obj.optString("artistName", "").takeIf { it.isNotBlank() },
+              collectionName = obj.optString("collectionName", "").takeIf { it.isNotBlank() },
+              artworkUrl100 = obj.optString("artworkUrl100", "").takeIf { it.isNotBlank() },
+              previewUrl = obj.optString("previewUrl", "").takeIf { it.isNotBlank() },
+              trackViewUrl = obj.optString("trackViewUrl", "").takeIf { it.isNotBlank() },
+              trackTimeMillis = if (obj.has("trackTimeMillis") && !obj.isNull("trackTimeMillis")) {
+                obj.optLong("trackTimeMillis")
+              } else null,
+              trackNumber = if (obj.has("trackNumber") && !obj.isNull("trackNumber")) {
+                obj.optInt("trackNumber")
+              } else null
+            )
+          )
+        }
+      }
+    } catch (_: Exception) {
+      emptyList()
+    }
+  }
+
   fun searchTermsFor(game: PersonaThemeMode, version: OstVersionTier): List<String> = when (game) {
     PersonaThemeMode.P5 -> when (version) {
       OstVersionTier.ORIGINAL -> listOf("Persona 5 Original Soundtrack", "Atlus Sound Team Persona 5")

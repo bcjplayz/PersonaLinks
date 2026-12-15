@@ -31,9 +31,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import com.example.ui.theme.PersonaIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -197,7 +197,7 @@ fun ArcanaCompendiumScreen(
                 modifier = Modifier.weight(1f)
               ) {
                 Icon(
-                  imageVector = Icons.Default.AutoAwesome,
+                  imageVector = PersonaIcons.AutoAwesome,
                   contentDescription = null,
                   tint = accentHighlight,
                   modifier = Modifier.size(18.dp)

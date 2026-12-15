@@ -27,24 +27,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
+import com.example.ui.theme.PersonaIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -463,7 +451,7 @@ fun MusicPlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
               ) {
                 Icon(
-                  imageVector = Icons.Default.LibraryMusic,
+                  imageVector = PersonaIcons.LibraryMusic,
                   contentDescription = null,
                   tint = if (showCustomTracksOnly) palette.onAccent else palette.accentMain,
                   modifier = Modifier.size(16.dp)
@@ -760,7 +748,7 @@ private fun NowPlayingDeckCard(
         contentAlignment = Alignment.Center
       ) {
         Icon(
-          imageVector = Icons.Default.MusicNote,
+          imageVector = PersonaIcons.MusicNote,
           contentDescription = null,
           tint = palette.accentMain,
           modifier = Modifier.size(26.dp)
@@ -822,7 +810,7 @@ private fun NowPlayingDeckCard(
           )
         } else {
           Icon(
-            imageVector = if (current.isCustom) Icons.Default.AudioFile else Icons.Default.MusicNote,
+            imageVector = if (current.isCustom) PersonaIcons.AudioFile else PersonaIcons.MusicNote,
             contentDescription = null,
             tint = gameAccent,
             modifier = Modifier.size(32.dp)
@@ -974,7 +962,7 @@ private fun NowPlayingDeckCard(
             horizontalArrangement = Arrangement.spacedBy(3.dp)
           ) {
             Icon(
-              imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+              imageVector = PersonaIcons.OpenInNew,
               contentDescription = "Open full track externally",
               tint = gameAccent,
               modifier = Modifier.size(13.dp)
@@ -1012,7 +1000,7 @@ private fun NowPlayingDeckCard(
           .testTag("music_shuffle_btn")
       ) {
         Icon(
-          imageVector = Icons.Default.Shuffle,
+          imageVector = PersonaIcons.Shuffle,
           contentDescription = if (playbackState.shuffleEnabled) "Shuffle on" else "Shuffle off",
           tint = if (playbackState.shuffleEnabled) gameAccent else surfaceMuted
         )
@@ -1025,7 +1013,7 @@ private fun NowPlayingDeckCard(
           .testTag("music_prev_btn")
       ) {
         Icon(
-          imageVector = Icons.Default.SkipPrevious,
+          imageVector = PersonaIcons.SkipPrevious,
           contentDescription = "Previous track",
           tint = surfaceText,
           modifier = Modifier.size(28.dp)
@@ -1053,7 +1041,7 @@ private fun NowPlayingDeckCard(
           )
         } else {
           Icon(
-            imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+            imageVector = if (playbackState.isPlaying) PersonaIcons.Pause else Icons.Default.PlayArrow,
             contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
             tint = playButtonFg,
             modifier = Modifier.size(30.dp)
@@ -1068,7 +1056,7 @@ private fun NowPlayingDeckCard(
           .testTag("music_next_btn")
       ) {
         Icon(
-          imageVector = Icons.Default.SkipNext,
+          imageVector = PersonaIcons.SkipNext,
           contentDescription = "Next track",
           tint = surfaceText,
           modifier = Modifier.size(28.dp)
@@ -1082,9 +1070,9 @@ private fun NowPlayingDeckCard(
           .testTag("music_repeat_btn")
       ) {
         val repeatIcon = if (playbackState.repeatMode == OstRepeatMode.ONE) {
-          Icons.Default.RepeatOne
+          PersonaIcons.RepeatOne
         } else {
-          Icons.Default.Repeat
+          PersonaIcons.Repeat
         }
         val repeatTint = if (playbackState.repeatMode == OstRepeatMode.OFF) {
           surfaceMuted
@@ -1139,7 +1127,7 @@ private fun OstTrackRowCard(
     ) {
       if (isCurrent) {
         Icon(
-          imageVector = if (isPlaying) Icons.Default.GraphicEq else Icons.AutoMirrored.Filled.VolumeUp,
+          imageVector = if (isPlaying) PersonaIcons.GraphicEq else PersonaIcons.VolumeUp,
           contentDescription = "Active track",
           tint = accent,
           modifier = Modifier.size(20.dp)
@@ -1174,7 +1162,7 @@ private fun OstTrackRowCard(
         )
       } else {
         Icon(
-          imageVector = if (track.isCustom) Icons.Default.AudioFile else Icons.Default.MusicNote,
+          imageVector = if (track.isCustom) PersonaIcons.AudioFile else PersonaIcons.MusicNote,
           contentDescription = null,
           tint = accent,
           modifier = Modifier.size(20.dp)
@@ -1241,7 +1229,7 @@ private fun OstTrackRowCard(
           .testTag("music_delete_custom_${track.id}")
       ) {
         Icon(
-          imageVector = Icons.Default.DeleteOutline,
+          imageVector = PersonaIcons.DeleteOutline,
           contentDescription = "Delete custom track",
           tint = SeverDangerRed
         )
@@ -1370,7 +1358,7 @@ private fun AddCustomOstTrackDialog(
             .fillMaxWidth()
             .testTag("custom_ost_pick_file_btn")
         ) {
-          Icon(imageVector = Icons.Default.AudioFile, contentDescription = null)
+          Icon(imageVector = PersonaIcons.AudioFile, contentDescription = null)
           Spacer(modifier = Modifier.width(6.dp))
           Text("PICK AUDIO FILE FROM DEVICE", fontWeight = FontWeight.Bold)
         }

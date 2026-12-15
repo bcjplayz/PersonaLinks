@@ -34,7 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Tv
+import com.example.ui.theme.PersonaIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -606,7 +606,7 @@ fun MidnightTvBroadcastDialog(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             Icon(
-              imageVector = Icons.Default.Tv,
+              imageVector = PersonaIcons.Tv,
               contentDescription = null,
               tint = Color(0xFFFFE600),
               modifier = Modifier.size(22.dp)

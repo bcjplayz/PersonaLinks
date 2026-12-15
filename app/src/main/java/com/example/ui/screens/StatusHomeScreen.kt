@@ -23,8 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Star
+import com.example.ui.theme.PersonaIcons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -242,7 +242,7 @@ fun StatusHomeScreen(
                   horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                   Icon(
-                    imageVector = Icons.Default.Group,
+                    imageVector = PersonaIcons.Group,
                     contentDescription = null,
                     tint = accentHighlight,
                     modifier = Modifier.size(18.dp)

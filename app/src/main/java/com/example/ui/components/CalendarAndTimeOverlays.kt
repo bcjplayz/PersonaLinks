@@ -34,11 +34,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Today
+import com.example.ui.theme.PersonaIcons
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1152,7 +1149,7 @@ fun PersonaCalendarDialog(
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
               ) {
                 Icon(
-                  imageVector = Icons.Default.Today,
+                  imageVector = PersonaIcons.Today,
                   contentDescription = "Jump to today",
                   tint = p3DialogAccent,
                   modifier = Modifier.size(13.dp)
@@ -1415,7 +1412,7 @@ fun PersonaCalendarDialog(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
             Icon(
-              imageVector = Icons.Default.Event,
+              imageVector = PersonaIcons.Event,
               contentDescription = null,
               tint = p3DialogAccent,
               modifier = Modifier.size(16.dp)
@@ -1595,7 +1592,7 @@ fun PersonaCalendarDialog(
                   modifier = Modifier.size(32.dp)
                 ) {
                   Icon(
-                    imageVector = Icons.Default.DeleteOutline,
+                    imageVector = PersonaIcons.DeleteOutline,
                     contentDescription = "Remove target",
                     tint = cardMuted,
                     modifier = Modifier.size(16.dp)
@@ -1658,7 +1655,7 @@ fun PersonaCalendarDialog(
             ) {
               if (periodItem == DayPeriod.DARK_HOUR) {
                 Icon(
-                  imageVector = Icons.Default.NightsStay,
+                  imageVector = PersonaIcons.NightsStay,
                   contentDescription = null,
                   tint = if (active && isP3DarkHourRow) Color(0xFF56FF7A) else rowTint,
                   modifier = Modifier.size(13.dp)

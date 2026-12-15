@@ -79,4 +79,31 @@ class ExampleRobolectricTest {
     assertEquals(com.example.model.PersonaThemeMode.P5, restored[key]?.firstOrNull()?.game)
     assertEquals(com.example.model.OstVersionTier.REMAKE, restored[key]?.firstOrNull()?.version)
   }
+
+  @Test
+  fun `ost itunes search json parser extracts valid tracks`() {
+    val sampleJson = """
+      {
+        "resultCount": 1,
+        "results": [
+          {
+            "trackId": 987654,
+            "trackName": "Life Will Change",
+            "artistName": "Lyn",
+            "collectionName": "Persona 5 Original Soundtrack",
+            "artworkUrl100": "https://example.com/100x100bb.jpg",
+            "previewUrl": "https://example.com/preview.m4a",
+            "trackViewUrl": "https://music.apple.com/track/987654",
+            "trackTimeMillis": 261000,
+            "trackNumber": 4
+          }
+        ]
+      }
+    """.trimIndent()
+    val parsed = com.example.data.OstCatalogParsing.parseItunesSearchJson(sampleJson)
+    assertEquals(1, parsed.size)
+    assertEquals("Life Will Change", parsed.first().trackName)
+    assertEquals(987654L, parsed.first().trackId)
+    assertEquals(4, parsed.first().trackNumber)
+  }
 }

@@ -24,10 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Sync
+import com.example.ui.theme.PersonaIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -278,7 +276,7 @@ fun P4InabaForecastCountdownCard(
           horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
           Icon(
-            imageVector = Icons.Default.CalendarMonth,
+            imageVector = PersonaIcons.CalendarMonth,
             contentDescription = "Open Calendar",
             tint = if (isMidnightChannel) Color(0xFFFFE600) else Color(0xFFC25E00),
             modifier = Modifier.size(16.dp)
@@ -377,7 +375,7 @@ fun P4InabaForecastCountdownCard(
             modifier = Modifier.weight(1f).padding(end = 8.dp)
           )
           Icon(
-            imageVector = Icons.Default.Sync,
+            imageVector = PersonaIcons.Sync,
             contentDescription = "Sync calendar",
             tint = if (isMidnightChannel) Color(0xFFFFE600) else Color(0xFFC25E00),
             modifier = Modifier.size(18.dp)
@@ -432,7 +430,7 @@ fun P4InabaSocialSummaryCard(
           horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
           Icon(
-            imageVector = Icons.Default.Group,
+            imageVector = PersonaIcons.Group,
             contentDescription = null,
             tint = accentColor,
             modifier = Modifier.size(18.dp)
