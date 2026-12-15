@@ -106,4 +106,95 @@ class ExampleRobolectricTest {
     assertEquals(987654L, parsed.first().trackId)
     assertEquals(4, parsed.first().trackNumber)
   }
+
+  @Test
+  fun `khinsider search html parser and album ranker pick exact remake and og editions`() {
+    val html = """
+      <table class="albumList">
+        <tr>
+          <td><img src="https://vgmsite.com/album_art/p5.jpg"></td>
+          <td><a href="/game-soundtracks/album/persona-5-original-soundtrack">PERSONA5 ORIGINAL SOUNDTRACK</a></td>
+          <td>PS4</td>
+          <td>2017</td>
+        </tr>
+        <tr>
+          <td><img src="https://vgmsite.com/album_art/p5r.jpg"></td>
+          <td><a href="/game-soundtracks/album/persona-5-royal-original-soundtrack">Persona 5 Royal Original Soundtrack</a></td>
+          <td>Switch</td>
+          <td>2022</td>
+        </tr>
+      </table>
+    """.trimIndent()
+    val albums = com.example.data.KhinsiderHtmlParser.parseSearchResultsHtml(html)
+    assertEquals(2, albums.size)
+
+    val ogTop = com.example.data.KhinsiderHtmlParser.rankAlbumsForSection(
+      albums,
+      com.example.model.PersonaThemeMode.P5,
+      com.example.model.OstVersionTier.ORIGINAL
+    ).first()
+    assertEquals("persona-5-original-soundtrack", ogTop.slug)
+
+    val remakeTop = com.example.data.KhinsiderHtmlParser.rankAlbumsForSection(
+      albums,
+      com.example.model.PersonaThemeMode.P5,
+      com.example.model.OstVersionTier.REMAKE
+    ).first()
+    assertEquals("persona-5-royal-original-soundtrack", remakeTop.slug)
+  }
+
+  @Test
+  fun `khinsider album songlist and track audio page extract tracks and mp3 url`() {
+    val albumHtml = """
+      <h2>Persona 4 Golden Official Soundtrack</h2>
+      <div class="albumImage"><img src="https://vgmsite.com/album_art/p4g.jpg"></div>
+      <table id="songlist">
+        <tr id="songlist_header"><th>Song Name</th><th>Length</th></tr>
+        <tr>
+          <td>1.</td>
+          <td><a href="/game-soundtracks/album/persona-4-golden/01.%20Shadow%20World.mp3">Shadow World</a></td>
+          <td><a href="/game-soundtracks/album/persona-4-golden/01.%20Shadow%20World.mp3">4:41</a></td>
+        </tr>
+        <tr>
+          <td>2.</td>
+          <td><a href="/game-soundtracks/album/persona-4-golden/02.%20Time%20To%20Make%20History.mp3">Time To Make History</a></td>
+          <td><a href="/game-soundtracks/album/persona-4-golden/02.%20Time%20To%20Make%20History.mp3">2:32</a></td>
+        </tr>
+        <tr id="songlist_footer"><td></td></tr>
+      </table>
+    """.trimIndent()
+
+    val parsed = com.example.data.KhinsiderHtmlParser.parseAlbumPageHtml(
+      html = albumHtml,
+      albumUrl = "https://downloads.khinsider.com/game-soundtracks/album/persona-4-golden",
+      fallbackTitle = "Persona 4 Golden",
+      fallbackArtwork = null,
+      game = com.example.model.PersonaThemeMode.P4,
+      version = com.example.model.OstVersionTier.REMAKE
+    )
+    assertEquals(2, parsed.tracks.size)
+    assertEquals("Shadow World", parsed.tracks[0].title)
+    assertEquals(281_000L, parsed.tracks[0].durationMs)
+    assertEquals(com.example.model.OstSourceType.KHINSIDER, parsed.tracks[0].sourceType)
+    assertEquals(true, parsed.tracks[0].requiresLazyResolution)
+
+    val trackSubPageHtml = """
+      <html><body>
+        <audio id="audio" controls src="https://vgmsite.com/soundtracks/persona-4-golden/01.%20Shadow%20World.mp3"></audio>
+      </body></html>
+    """.trimIndent()
+    val directMp3 = com.example.data.KhinsiderHtmlParser.parseDirectAudioUrl(trackSubPageHtml)
+    assertEquals("https://vgmsite.com/soundtracks/persona-4-golden/01.%20Shadow%20World.mp3", directMp3)
+
+    // Verify lazy KHInsider tracks round-trip cleanly through catalog JSON even before streamUrl is resolved
+    val key = com.example.model.OstSectionKey(
+      com.example.model.PersonaThemeMode.P4,
+      com.example.model.OstVersionTier.REMAKE
+    ).storageKey
+    val json = com.example.data.OstCatalogParsing.serializeCatalogCacheJson(mapOf(key to parsed.tracks))
+    val restored = com.example.data.OstCatalogParsing.parseCatalogCacheJson(json)
+    assertEquals(2, restored[key]?.size)
+    assertEquals(com.example.model.OstSourceType.KHINSIDER, restored[key]?.firstOrNull()?.sourceType)
+    assertEquals(true, restored[key]?.firstOrNull()?.requiresLazyResolution)
+  }
 }

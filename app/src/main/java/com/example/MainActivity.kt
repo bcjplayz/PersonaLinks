@@ -186,7 +186,12 @@ fun AppContent() {
             val appPreferences = AppPreferences(app)
             val calendarEventsRepo = CalendarEventsRepository(app)
             val ostCatalogRepo = OstCatalogRepository(appPreferences)
-            val musicPlayer = PersonaMusicPlayer(app)
+            val musicPlayer = PersonaMusicPlayer(
+              context = app,
+              trackStreamResolver = { track, force ->
+                ostCatalogRepo.resolveKhinsiderTrackStream(track, forceRefresh = force)
+              }
+            )
             PersonaViewModel(
               repository = repo,
               soundEngine = soundEngine,
@@ -260,6 +265,10 @@ fun SLinkMainApp(
   val showCustomTracksOnly by viewModel.showCustomTracksOnly.collectAsStateWithLifecycle()
   val ostCatalogBySection by viewModel.ostCatalogBySection.collectAsStateWithLifecycle()
   val ostLoadStateBySection by viewModel.ostLoadStateBySection.collectAsStateWithLifecycle()
+  val khinsiderActiveAlbumBySection by viewModel.khinsiderActiveAlbumBySection.collectAsStateWithLifecycle()
+  val khinsiderAlbumVariantsBySection by viewModel.khinsiderAlbumVariantsBySection.collectAsStateWithLifecycle()
+  val khinsiderAlbumSearchResults by viewModel.khinsiderAlbumSearchResults.collectAsStateWithLifecycle()
+  val isSearchingKhinsiderAlbums by viewModel.isSearchingKhinsiderAlbums.collectAsStateWithLifecycle()
   val ostRemoteSearchResults by viewModel.ostRemoteSearchResults.collectAsStateWithLifecycle()
   val ostRemoteSearching by viewModel.ostRemoteSearching.collectAsStateWithLifecycle()
   val customOstTracks by viewModel.customOstTracks.collectAsStateWithLifecycle()
@@ -493,6 +502,10 @@ fun SLinkMainApp(
               showCustomTracksOnly = showCustomTracksOnly,
               catalogBySection = ostCatalogBySection,
               loadStateBySection = ostLoadStateBySection,
+              activeAlbumBySection = khinsiderActiveAlbumBySection,
+              albumVariantsBySection = khinsiderAlbumVariantsBySection,
+              khinsiderSearchResults = khinsiderAlbumSearchResults,
+              isSearchingKhinsider = isSearchingKhinsiderAlbums,
               remoteSearchResults = ostRemoteSearchResults,
               isRemoteSearching = ostRemoteSearching,
               customTracks = customOstTracks,
@@ -501,6 +514,10 @@ fun SLinkMainApp(
               onSelectVersion = { viewModel.selectMusicVersion(it) },
               onSearchQueryChange = { viewModel.updateMusicSearchQuery(it) },
               onRemoteSearch = { viewModel.searchOstRemote(it) },
+              onSearchKhinsiderAlbums = { viewModel.searchKhinsiderAlbums(it) },
+              onSelectKhinsiderAlbum = { viewModel.selectKhinsiderAlbumVariant(it) },
+              onRetryKhinsider = { viewModel.retryKhinsiderSection() },
+              onUseItunesFallback = { viewModel.switchSectionToItunesFallback() },
               onToggleCustomOnly = { viewModel.toggleCustomTracksOnly() },
               onRefreshSection = { viewModel.ensureOstSectionLoaded(forceRefresh = true) },
               onPlayTrack = { track, queue -> viewModel.playOstTrack(track, queue) },

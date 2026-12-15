@@ -79,6 +79,18 @@ class AppPreferences(context: Context) {
       prefs.edit().putString(KEY_CUSTOM_OST_TRACKS, value).apply()
     }
 
+  var khinsiderSelectedAlbumsJson: String
+    get() = prefs.getString(KEY_KHINSIDER_SELECTED_ALBUMS, "{}") ?: "{}"
+    set(value) {
+      prefs.edit().putString(KEY_KHINSIDER_SELECTED_ALBUMS, value).apply()
+    }
+
+  var khinsiderResolvedStreamsJson: String
+    get() = prefs.getString(KEY_KHINSIDER_RESOLVED_STREAMS, "{}") ?: "{}"
+    set(value) {
+      prefs.edit().putString(KEY_KHINSIDER_RESOLVED_STREAMS, value).apply()
+    }
+
   companion object {
     private const val PREFS_NAME = "slink_ui_prefs"
     private const val KEY_ALLOW_DUPLICATE_ARCANA = "allow_duplicate_arcana"
@@ -93,6 +105,8 @@ class AppPreferences(context: Context) {
     private const val KEY_CRT_SCANLINES_ENABLED = "crt_scanlines_enabled"
     private const val KEY_OST_CATALOG_CACHE = "ost_catalog_cache_json"
     private const val KEY_CUSTOM_OST_TRACKS = "custom_ost_tracks_json"
+    private const val KEY_KHINSIDER_SELECTED_ALBUMS = "khinsider_selected_albums_json"
+    private const val KEY_KHINSIDER_RESOLVED_STREAMS = "khinsider_resolved_streams_json"
 
     const val DEFAULT_AFTER_SCHOOL_START_MIN = 13 * 60 // 1:00 PM
     const val MIN_AFTER_SCHOOL_START_MIN = 13 * 60     // 1:00 PM

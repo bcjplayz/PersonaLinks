@@ -8,9 +8,15 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.example.data.KhinsiderClient
 import com.example.model.MusicPlaybackUiState
 import com.example.model.OstRepeatMode
+import com.example.model.OstSourceType
 import com.example.model.OstTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +32,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-class PersonaMusicPlayer(context: Context) {
+@OptIn(UnstableApi::class)
+class PersonaMusicPlayer(
+  context: Context,
+  private val trackStreamResolver: (suspend (track: OstTrack, forceRefresh: Boolean) -> Result<OstTrack>)? = null
+) {
+  var onTrackResolvedListener: ((OstTrack) -> Unit)? = null
   private val appContext = context.applicationContext
   private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -35,12 +46,15 @@ class PersonaMusicPlayer(context: Context) {
 
   private var exoPlayer: ExoPlayer? = null
   private var tickerJob: Job? = null
+  private var resolveJob: Job? = null
+  private var prefetchJob: Job? = null
   private var isReleased = false
 
   private var ceremonyActive = false
   private var resumeAfterCeremony = false
   private var backgroundActive = false
   private var resumeAfterBackground = false
+  private var retriedFreshResolveForTrackId: String? = null
 
   private val playerListener = object : Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -52,6 +66,7 @@ class PersonaMusicPlayer(context: Context) {
       }
       if (isPlaying) {
         startPositionTicker()
+        scheduleNextTrackPrefetch()
       } else {
         stopPositionTicker()
       }
@@ -70,11 +85,13 @@ class PersonaMusicPlayer(context: Context) {
           _playbackState.update {
             it.copy(
               isBuffering = false,
+              resolvingTrackId = null,
               durationMs = resolvedDuration,
               positionMs = player.currentPosition.coerceAtLeast(0L),
               errorMessage = null
             )
           }
+          scheduleNextTrackPrefetch()
         }
         Player.STATE_ENDED -> {
           handleTrackEnded()
@@ -86,12 +103,27 @@ class PersonaMusicPlayer(context: Context) {
     }
 
     override fun onPlayerError(error: PlaybackException) {
+      val current = _playbackState.value.currentTrack
+      val queue = _playbackState.value.queue
+      if (current != null &&
+        current.sourceType == OstSourceType.KHINSIDER &&
+        !current.trackPageUrl.isNullOrBlank() &&
+        retriedFreshResolveForTrackId != current.id &&
+        trackStreamResolver != null
+      ) {
+        retriedFreshResolveForTrackId = current.id
+        Log.w(TAG, "Playback error on KHInsider URL, retrying fresh resolve for ${current.title}")
+        loadAndPlayTrackOnMain(current.copy(streamUrl = ""), queue, forceRefresh = true)
+        return
+      }
+
       Log.w(TAG, "ExoPlayer playback error: ${error.errorCodeName}", error)
       stopPositionTicker()
       _playbackState.update {
         it.copy(
           isPlaying = false,
           isBuffering = false,
+          resolvingTrackId = null,
           errorMessage = error.localizedMessage ?: "Unable to stream this track right now."
         )
       }
@@ -101,11 +133,25 @@ class PersonaMusicPlayer(context: Context) {
   private fun getOrCreatePlayer(): ExoPlayer {
     val existing = exoPlayer
     if (existing != null) return existing
+
+    val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+      .setUserAgent(KhinsiderClient.BROWSER_USER_AGENT)
+      .setAllowCrossProtocolRedirects(true)
+      .setConnectTimeoutMs(15_000)
+      .setReadTimeoutMs(20_000)
+      .setDefaultRequestProperties(
+        mapOf("Referer" to "${KhinsiderClient.BASE_URL}/")
+      )
+
+    val dataSourceFactory = DefaultDataSource.Factory(appContext, httpDataSourceFactory)
+
     val attrs = AudioAttributes.Builder()
       .setUsage(C.USAGE_MEDIA)
       .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
       .build()
+
     return ExoPlayer.Builder(appContext)
+      .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
       .setAudioAttributes(attrs, true)
       .build()
       .apply {
@@ -116,18 +162,29 @@ class PersonaMusicPlayer(context: Context) {
 
   fun playTrack(track: OstTrack, queue: List<OstTrack>) {
     if (isReleased) return
+    retriedFreshResolveForTrackId = null
     val normalizedQueue = if (queue.any { it.id == track.id }) queue else listOf(track) + queue
     mainScope.launch {
       if (isReleased) return@launch
-      loadAndPlayTrackOnMain(track, normalizedQueue)
+      loadAndPlayTrackOnMain(track, normalizedQueue, forceRefresh = false)
     }
   }
 
-  private fun loadAndPlayTrackOnMain(track: OstTrack, queue: List<OstTrack>) {
+  private fun loadAndPlayTrackOnMain(
+    track: OstTrack,
+    queue: List<OstTrack>,
+    forceRefresh: Boolean
+  ) {
+    resolveJob?.cancel()
     val player = getOrCreatePlayer()
     val shouldStartImmediately = !ceremonyActive && !backgroundActive
     if (ceremonyActive) resumeAfterCeremony = true
     if (backgroundActive) resumeAfterBackground = true
+
+    val needsResolve = (forceRefresh || track.streamUrl.isBlank()) &&
+      track.sourceType == OstSourceType.KHINSIDER &&
+      !track.trackPageUrl.isNullOrBlank() &&
+      trackStreamResolver != null
 
     _playbackState.update {
       it.copy(
@@ -135,6 +192,7 @@ class PersonaMusicPlayer(context: Context) {
         queue = queue,
         isPlaying = false,
         isBuffering = true,
+        resolvingTrackId = if (needsResolve) track.id else null,
         positionMs = 0L,
         durationMs = track.durationMs.coerceAtLeast(0L),
         pausedByCeremony = ceremonyActive,
@@ -142,6 +200,61 @@ class PersonaMusicPlayer(context: Context) {
       )
     }
 
+    if (needsResolve) {
+      resolveJob = mainScope.launch {
+        val resolvedResult = trackStreamResolver!!.invoke(track, forceRefresh)
+        if (isReleased) return@launch
+        val activeTrack = _playbackState.value.currentTrack ?: return@launch
+        if (activeTrack.id != track.id) return@launch
+
+        resolvedResult
+          .onSuccess { resolvedTrack ->
+            onTrackResolvedListener?.invoke(resolvedTrack)
+            val updatedQueue = _playbackState.value.queue.map { q ->
+              if (q.id == resolvedTrack.id) resolvedTrack else q
+            }
+            _playbackState.update {
+              it.copy(
+                currentTrack = resolvedTrack,
+                queue = updatedQueue,
+                resolvingTrackId = null
+              )
+            }
+            startMediaItemOnPlayer(player, resolvedTrack, !ceremonyActive && !backgroundActive)
+          }
+          .onFailure { err ->
+            _playbackState.update {
+              it.copy(
+                isPlaying = false,
+                isBuffering = false,
+                resolvingTrackId = null,
+                errorMessage = err.localizedMessage ?: "Unable to resolve KHInsider MP3 stream."
+              )
+            }
+          }
+      }
+      return
+    }
+
+    startMediaItemOnPlayer(player, track, shouldStartImmediately)
+  }
+
+  private fun startMediaItemOnPlayer(
+    player: ExoPlayer,
+    track: OstTrack,
+    shouldStartImmediately: Boolean
+  ) {
+    if (track.streamUrl.isBlank()) {
+      _playbackState.update {
+        it.copy(
+          isPlaying = false,
+          isBuffering = false,
+          resolvingTrackId = null,
+          errorMessage = "Audio stream URL unavailable for ${track.title}"
+        )
+      }
+      return
+    }
     try {
       val mediaItem = MediaItem.fromUri(Uri.parse(track.streamUrl))
       player.setMediaItem(mediaItem)
@@ -156,8 +269,35 @@ class PersonaMusicPlayer(context: Context) {
         it.copy(
           isPlaying = false,
           isBuffering = false,
+          resolvingTrackId = null,
           errorMessage = e.localizedMessage ?: "Unable to open audio source"
         )
+      }
+    }
+  }
+
+  private fun scheduleNextTrackPrefetch() {
+    val resolver = trackStreamResolver ?: return
+    val state = _playbackState.value
+    val current = state.currentTrack ?: return
+    val queue = state.queue
+    if (queue.size <= 1 || state.shuffleEnabled) return
+    val idx = queue.indexOfFirst { it.id == current.id }
+    val nextIdx = if (idx < 0 || idx >= queue.lastIndex) 0 else idx + 1
+    val nextTrack = queue[nextIdx]
+    if (!nextTrack.requiresLazyResolution) return
+
+    prefetchJob?.cancel()
+    prefetchJob = mainScope.launch {
+      delay(1200L)
+      if (isReleased) return@launch
+      resolver.invoke(nextTrack, false).onSuccess { resolvedNext ->
+        onTrackResolvedListener?.invoke(resolvedNext)
+        _playbackState.update { st ->
+          st.copy(
+            queue = st.queue.map { q -> if (q.id == resolvedNext.id) resolvedNext else q }
+          )
+        }
       }
     }
   }
@@ -176,8 +316,8 @@ class PersonaMusicPlayer(context: Context) {
         return@launch
       }
 
-      if (player.playbackState == Player.STATE_IDLE && state.errorMessage != null) {
-        loadAndPlayTrackOnMain(current, state.queue)
+      if (player.playbackState == Player.STATE_IDLE && (state.errorMessage != null || current.streamUrl.isBlank())) {
+        loadAndPlayTrackOnMain(current, state.queue, forceRefresh = current.sourceType == OstSourceType.KHINSIDER)
         return@launch
       }
 
@@ -210,8 +350,9 @@ class PersonaMusicPlayer(context: Context) {
       val current = state.currentTrack ?: return@launch
       if (queue.isEmpty()) return@launch
 
+      retriedFreshResolveForTrackId = null
       val nextTrack = pickNextTrack(queue, current, state.shuffleEnabled)
-      loadAndPlayTrackOnMain(nextTrack, queue)
+      loadAndPlayTrackOnMain(nextTrack, queue, forceRefresh = false)
     }
   }
 
@@ -230,9 +371,10 @@ class PersonaMusicPlayer(context: Context) {
         return@launch
       }
       if (queue.isEmpty()) return@launch
+      retriedFreshResolveForTrackId = null
       val currentIdx = queue.indexOfFirst { it.id == current.id }
       val prevIdx = if (currentIdx <= 0) queue.lastIndex else currentIdx - 1
-      loadAndPlayTrackOnMain(queue[prevIdx], queue)
+      loadAndPlayTrackOnMain(queue[prevIdx], queue, forceRefresh = false)
     }
   }
 
@@ -261,6 +403,8 @@ class PersonaMusicPlayer(context: Context) {
   fun stopPlayback() {
     if (isReleased) return
     mainScope.launch {
+      resolveJob?.cancel()
+      prefetchJob?.cancel()
       stopPositionTicker()
       resumeAfterCeremony = false
       resumeAfterBackground = false
@@ -296,7 +440,7 @@ class PersonaMusicPlayer(context: Context) {
         }
         _playbackState.update {
           it.copy(
-            pausedByCeremony = wasPlaying || it.currentTrack != null && resumeAfterCeremony,
+            pausedByCeremony = wasPlaying || (it.currentTrack != null && resumeAfterCeremony),
             isPlaying = false
           )
         }
@@ -359,7 +503,7 @@ class PersonaMusicPlayer(context: Context) {
       OstRepeatMode.ALL -> {
         if (queue.isEmpty()) return
         val nextTrack = pickNextTrack(queue, current, state.shuffleEnabled)
-        loadAndPlayTrackOnMain(nextTrack, queue)
+        loadAndPlayTrackOnMain(nextTrack, queue, forceRefresh = false)
       }
       OstRepeatMode.OFF -> {
         if (queue.isEmpty()) {
@@ -373,7 +517,7 @@ class PersonaMusicPlayer(context: Context) {
         if (state.shuffleEnabled) {
           if (queue.size > 1) {
             val nextTrack = pickNextTrack(queue, current, shuffle = true)
-            loadAndPlayTrackOnMain(nextTrack, queue)
+            loadAndPlayTrackOnMain(nextTrack, queue, forceRefresh = false)
           } else {
             stopPositionTicker()
             player.seekTo(0L)
@@ -381,7 +525,7 @@ class PersonaMusicPlayer(context: Context) {
             _playbackState.update { it.copy(isPlaying = false, positionMs = 0L) }
           }
         } else if (currentIdx in 0 until queue.lastIndex) {
-          loadAndPlayTrackOnMain(queue[currentIdx + 1], queue)
+          loadAndPlayTrackOnMain(queue[currentIdx + 1], queue, forceRefresh = false)
         } else {
           stopPositionTicker()
           player.seekTo(0L)
@@ -433,6 +577,8 @@ class PersonaMusicPlayer(context: Context) {
   fun release() {
     if (isReleased) return
     isReleased = true
+    resolveJob?.cancel()
+    prefetchJob?.cancel()
     stopPositionTicker()
     try {
       exoPlayer?.removeListener(playerListener)

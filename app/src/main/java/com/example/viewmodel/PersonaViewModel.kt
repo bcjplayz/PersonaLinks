@@ -18,8 +18,10 @@ import com.example.model.LunarClockHelper
 import com.example.model.MainTab
 import com.example.model.MidnightTvBlurb
 import com.example.model.MusicPlaybackUiState
+import com.example.model.OstAlbumSummary
 import com.example.model.OstSectionKey
 import com.example.model.OstSectionLoadState
+import com.example.model.OstSourceType
 import com.example.model.OstTrack
 import com.example.model.OstVersionTier
 import com.example.model.P4WeatherCondition
@@ -222,9 +224,24 @@ class PersonaViewModel(
   val ostCatalogBySection: StateFlow<Map<String, List<OstTrack>>> = _ostCatalogBySection.asStateFlow()
 
   private val _ostLoadStateBySection = MutableStateFlow<Map<String, OstSectionLoadState>>(
-    initialCachedCatalog.mapValues { OstSectionLoadState.Ready(fromCache = true) }
+    initialCachedCatalog.mapValues { (_, tracks) ->
+      val inferredSource = tracks.firstOrNull()?.sourceType ?: OstSourceType.ITUNES_PREVIEW
+      OstSectionLoadState.Ready(fromCache = true, sourceType = inferredSource)
+    }
   )
   val ostLoadStateBySection: StateFlow<Map<String, OstSectionLoadState>> = _ostLoadStateBySection.asStateFlow()
+
+  private val _khinsiderActiveAlbumBySection = MutableStateFlow(ostCatalogRepository.loadSelectedKhinsiderAlbums())
+  val khinsiderActiveAlbumBySection: StateFlow<Map<String, OstAlbumSummary>> = _khinsiderActiveAlbumBySection.asStateFlow()
+
+  private val _khinsiderAlbumVariantsBySection = MutableStateFlow<Map<String, List<OstAlbumSummary>>>(emptyMap())
+  val khinsiderAlbumVariantsBySection: StateFlow<Map<String, List<OstAlbumSummary>>> = _khinsiderAlbumVariantsBySection.asStateFlow()
+
+  private val _khinsiderAlbumSearchResults = MutableStateFlow<List<OstAlbumSummary>>(emptyList())
+  val khinsiderAlbumSearchResults: StateFlow<List<OstAlbumSummary>> = _khinsiderAlbumSearchResults.asStateFlow()
+
+  private val _isSearchingKhinsiderAlbums = MutableStateFlow(false)
+  val isSearchingKhinsiderAlbums: StateFlow<Boolean> = _isSearchingKhinsiderAlbums.asStateFlow()
 
   private val _ostRemoteSearchResults = MutableStateFlow<List<OstTrack>>(emptyList())
   val ostRemoteSearchResults: StateFlow<List<OstTrack>> = _ostRemoteSearchResults.asStateFlow()
@@ -234,6 +251,9 @@ class PersonaViewModel(
 
   private val _customOstTracks = MutableStateFlow(ostCatalogRepository.loadCustomTracks())
   val customOstTracks: StateFlow<List<OstTrack>> = _customOstTracks.asStateFlow()
+
+  private val sessionLoadedKhinsiderSections = mutableSetOf<String>()
+  private val preferredFallbackSections = mutableSetOf<String>()
 
   val musicPlaybackState: StateFlow<MusicPlaybackUiState> = musicPlayer.playbackState
 
@@ -397,6 +417,9 @@ class PersonaViewModel(
 
   init {
     refreshCalendarReminders()
+    musicPlayer.onTrackResolvedListener = { resolved ->
+      updateResolvedTrackInCatalog(resolved)
+    }
     viewModelScope.launch {
       combine(
         _contractCeremony,
@@ -1398,6 +1421,15 @@ class PersonaViewModel(
     }
   }
 
+  private fun updateResolvedTrackInCatalog(resolved: OstTrack) {
+    val sectionKey = OstSectionKey(resolved.game, resolved.version).storageKey
+    _ostCatalogBySection.update { map ->
+      val list = map[sectionKey] ?: return@update map
+      if (list.none { it.id == resolved.id }) return@update map
+      map + (sectionKey to list.map { if (it.id == resolved.id) resolved else it })
+    }
+  }
+
   fun selectMusicGame(game: PersonaThemeMode) {
     if (_selectedMusicGame.value != game) {
       soundEngine.playUiSwitch()
@@ -1438,41 +1470,210 @@ class PersonaViewModel(
     val currentState = _ostLoadStateBySection.value[key]
     val existing = _ostCatalogBySection.value[key].orEmpty()
     if (currentState is OstSectionLoadState.Loading) return
-    if (!forceRefresh && currentState is OstSectionLoadState.Ready && !currentState.fromCache && existing.isNotEmpty()) {
-      return
+
+    if (forceRefresh) {
+      preferredFallbackSections.remove(key)
     }
+
+    val useItunesOnly = key in preferredFallbackSections
+    val alreadyFreshKhinsider = !forceRefresh &&
+      key in sessionLoadedKhinsiderSections &&
+      existing.any { it.sourceType == OstSourceType.KHINSIDER }
+    val alreadyFreshItunes = !forceRefresh &&
+      useItunesOnly &&
+      currentState is OstSectionLoadState.Ready &&
+      !currentState.fromCache &&
+      existing.isNotEmpty()
+
+    if (alreadyFreshKhinsider || alreadyFreshItunes) return
 
     _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Loading) }
     viewModelScope.launch {
+      if (!useItunesOnly) {
+        val khResult = ostCatalogRepository.fetchKhinsiderSection(
+          section = section,
+          preferredAlbum = _khinsiderActiveAlbumBySection.value[key]
+        )
+        khResult.onSuccess { outcome ->
+          sessionLoadedKhinsiderSections.add(key)
+          _ostCatalogBySection.update { it + (key to outcome.tracks) }
+          _khinsiderActiveAlbumBySection.update { it + (key to outcome.activeAlbum) }
+          _khinsiderAlbumVariantsBySection.update { it + (key to outcome.albumVariants) }
+          _ostLoadStateBySection.update {
+            it + (key to OstSectionLoadState.Ready(
+              fromCache = false,
+              sourceType = OstSourceType.KHINSIDER
+            ))
+          }
+          if (forceRefresh) {
+            showToast("${outcome.activeAlbum.title.uppercase()} (${outcome.tracks.size} FULL TRACKS)")
+          }
+          return@launch
+        }
+
+        val khError = khResult.exceptionOrNull()
+        val hasCachedKhinsider = existing.any { it.sourceType == OstSourceType.KHINSIDER }
+        if (hasCachedKhinsider) {
+          _ostLoadStateBySection.update {
+            it + (key to OstSectionLoadState.Ready(
+              fromCache = true,
+              sourceType = OstSourceType.KHINSIDER,
+              fallbackNote = "Using cached KHInsider tracklist (${khError?.localizedMessage ?: "offline"})."
+            ))
+          }
+          if (forceRefresh) {
+            showToast("OFFLINE — USING CACHED KHINSIDER OST")
+          }
+          return@launch
+        }
+      }
+
+      // Automatic fallback to 30-second iTunes previews
       ostCatalogRepository.fetchSectionTracks(section)
         .onSuccess { fetched ->
           if (fetched.isNotEmpty()) {
             _ostCatalogBySection.update { it + (key to fetched) }
-            _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Ready(fromCache = false)) }
-            if (forceRefresh) {
-              showToast("${version.shortLabelFor(game).uppercase()} UPDATED (${fetched.size})")
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Ready(
+                fromCache = false,
+                sourceType = OstSourceType.ITUNES_PREVIEW,
+                fallbackNote = if (useItunesOnly) {
+                  "Showing 30s iTunes preview catalog."
+                } else {
+                  "KHInsider temporarily unreachable — fell back to 30s previews."
+                }
+              ))
             }
           } else if (existing.isNotEmpty()) {
-            _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Ready(fromCache = true)) }
+            val cachedType = existing.firstOrNull()?.sourceType ?: OstSourceType.ITUNES_PREVIEW
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Ready(fromCache = true, sourceType = cachedType))
+            }
           } else {
             _ostLoadStateBySection.update {
-              it + (key to OstSectionLoadState.Error("No playable previews returned for ${version.shortLabelFor(game)}."))
+              it + (key to OstSectionLoadState.Error("Unable to load OST tracks from KHInsider or preview API."))
             }
           }
         }
         .onFailure { err ->
           if (existing.isNotEmpty()) {
-            _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Ready(fromCache = true)) }
+            val cachedType = existing.firstOrNull()?.sourceType ?: OstSourceType.ITUNES_PREVIEW
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Ready(fromCache = true, sourceType = cachedType))
+            }
             if (forceRefresh) {
               showToast("OFFLINE — USING CACHED TRACKLIST")
             }
           } else {
             _ostLoadStateBySection.update {
-              it + (key to OstSectionLoadState.Error(err.localizedMessage ?: "Unable to reach OST catalog API."))
+              it + (key to OstSectionLoadState.Error(err.localizedMessage ?: "Unable to reach KHInsider or OST preview API."))
             }
           }
         }
     }
+  }
+
+  fun selectKhinsiderAlbumVariant(album: OstAlbumSummary) {
+    val section = OstSectionKey(_selectedMusicGame.value, _selectedMusicVersion.value)
+    val key = section.storageKey
+    soundEngine.playUiPress()
+    preferredFallbackSections.remove(key)
+    _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Loading) }
+    viewModelScope.launch {
+      ostCatalogRepository.fetchKhinsiderAlbumForSection(album, section)
+        .onSuccess { outcome ->
+          sessionLoadedKhinsiderSections.add(key)
+          _ostCatalogBySection.update { it + (key to outcome.tracks) }
+          _khinsiderActiveAlbumBySection.update { it + (key to outcome.activeAlbum) }
+          _khinsiderAlbumVariantsBySection.update { current ->
+            val merged = (listOf(outcome.activeAlbum) + current[key].orEmpty())
+              .distinctBy { it.slug }
+            current + (key to merged)
+          }
+          _ostLoadStateBySection.update {
+            it + (key to OstSectionLoadState.Ready(fromCache = false, sourceType = OstSourceType.KHINSIDER))
+          }
+          showToast("LOADED ${outcome.activeAlbum.title.uppercase()} (${outcome.tracks.size})")
+        }
+        .onFailure { err ->
+          val existing = _ostCatalogBySection.value[key].orEmpty()
+          if (existing.isNotEmpty()) {
+            val cachedType = existing.firstOrNull()?.sourceType ?: OstSourceType.KHINSIDER
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Ready(fromCache = true, sourceType = cachedType))
+            }
+          } else {
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Error(err.localizedMessage ?: "Could not load selected album."))
+            }
+          }
+          showToast("FAILED TO LOAD ALBUM")
+        }
+    }
+  }
+
+  fun searchKhinsiderAlbums(query: String) {
+    val clean = query.trim()
+    if (clean.isBlank()) {
+      _khinsiderAlbumSearchResults.value = emptyList()
+      return
+    }
+    soundEngine.playUiPress()
+    _isSearchingKhinsiderAlbums.value = true
+    viewModelScope.launch {
+      ostCatalogRepository.searchKhinsiderAlbums(clean)
+        .onSuccess { albums ->
+          _khinsiderAlbumSearchResults.value = albums
+          _isSearchingKhinsiderAlbums.value = false
+          if (albums.isEmpty()) {
+            showToast("NO KHINSIDER ALBUMS FOR \"$clean\"")
+          }
+        }
+        .onFailure { err ->
+          _isSearchingKhinsiderAlbums.value = false
+          showToast(err.localizedMessage ?: "KHINSIDER SEARCH UNAVAILABLE")
+        }
+    }
+  }
+
+  fun switchSectionToItunesFallback() {
+    val section = OstSectionKey(_selectedMusicGame.value, _selectedMusicVersion.value)
+    val key = section.storageKey
+    soundEngine.playUiSwitch()
+    preferredFallbackSections.add(key)
+    _ostLoadStateBySection.update { it + (key to OstSectionLoadState.Loading) }
+    viewModelScope.launch {
+      ostCatalogRepository.fetchSectionTracks(section)
+        .onSuccess { tracks ->
+          if (tracks.isNotEmpty()) {
+            _ostCatalogBySection.update { it + (key to tracks) }
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Ready(
+                fromCache = false,
+                sourceType = OstSourceType.ITUNES_PREVIEW,
+                fallbackNote = "Showing 30s iTunes preview fallback. Tap Retry KHInsider anytime."
+              ))
+            }
+            showToast("SWITCHED TO 30S PREVIEW FALLBACK")
+          } else {
+            _ostLoadStateBySection.update {
+              it + (key to OstSectionLoadState.Error("No 30s previews returned."))
+            }
+          }
+        }
+        .onFailure { err ->
+          _ostLoadStateBySection.update {
+            it + (key to OstSectionLoadState.Error(err.localizedMessage ?: "Preview API unavailable."))
+          }
+        }
+    }
+  }
+
+  fun retryKhinsiderSection() {
+    val key = OstSectionKey(_selectedMusicGame.value, _selectedMusicVersion.value).storageKey
+    preferredFallbackSections.remove(key)
+    sessionLoadedKhinsiderSections.remove(key)
+    ensureOstSectionLoaded(_selectedMusicGame.value, _selectedMusicVersion.value, forceRefresh = true)
   }
 
   fun searchOstRemote(query: String = _musicSearchQuery.value) {

@@ -1,11 +1,15 @@
 package com.example.data
 
 import android.util.Log
+import com.example.model.OstAlbumSummary
 import com.example.model.OstSectionKey
+import com.example.model.OstSourceType
 import com.example.model.OstTrack
 import com.example.model.OstVersionTier
 import com.example.model.PersonaThemeMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -28,14 +32,31 @@ data class ItunesSongDto(
   val trackNumber: Int? = null
 )
 
+data class KhinsiderSectionLoadOutcome(
+  val activeAlbum: OstAlbumSummary,
+  val albumVariants: List<OstAlbumSummary>,
+  val tracks: List<OstTrack>
+)
+
 class OstCatalogRepository(
   private val appPreferences: AppPreferences
 ) {
   private val okHttpClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
-      .connectTimeout(12, TimeUnit.SECONDS)
-      .readTimeout(15, TimeUnit.SECONDS)
+      .connectTimeout(14, TimeUnit.SECONDS)
+      .readTimeout(20, TimeUnit.SECONDS)
+      .followRedirects(true)
+      .followSslRedirects(true)
       .build()
+  }
+
+  private val khinsiderClient: KhinsiderClient by lazy {
+    KhinsiderClient(okHttpClient)
+  }
+
+  private val streamCacheMutex = Mutex()
+  private val inMemoryStreamCache: MutableMap<String, String> by lazy {
+    OstCatalogParsing.parseStringMapJson(appPreferences.khinsiderResolvedStreamsJson).toMutableMap()
   }
 
   private fun fetchItunesSongs(term: String, limit: Int): List<ItunesSongDto> {
@@ -66,6 +87,16 @@ class OstCatalogRepository(
     return OstCatalogParsing.parseCatalogCacheJson(appPreferences.ostCatalogCacheJson)
   }
 
+  fun loadSelectedKhinsiderAlbums(): Map<String, OstAlbumSummary> {
+    return OstCatalogParsing.parseSelectedAlbumsJson(appPreferences.khinsiderSelectedAlbumsJson)
+  }
+
+  fun saveSelectedKhinsiderAlbum(sectionKey: String, album: OstAlbumSummary) {
+    val current = loadSelectedKhinsiderAlbums().toMutableMap()
+    current[sectionKey] = album
+    appPreferences.khinsiderSelectedAlbumsJson = OstCatalogParsing.serializeSelectedAlbumsJson(current)
+  }
+
   fun loadCustomTracks(): List<OstTrack> {
     return OstCatalogParsing.parseTracksJsonArray(appPreferences.customOstTracksJson)
   }
@@ -94,8 +125,173 @@ class OstCatalogRepository(
       trackNumber = 0,
       isPreview = false,
       isCustom = true,
-      externalTrackUrl = null
+      externalTrackUrl = null,
+      sourceType = OstSourceType.CUSTOM,
+      trackPageUrl = null
     )
+  }
+
+  suspend fun fetchKhinsiderSection(
+    section: OstSectionKey,
+    preferredAlbum: OstAlbumSummary? = null
+  ): Result<KhinsiderSectionLoadOutcome> = withContext(Dispatchers.IO) {
+    try {
+      val cachedStreams = streamCacheMutex.withLock { inMemoryStreamCache.toMap() }
+      val savedAlbum = preferredAlbum ?: loadSelectedKhinsiderAlbums()[section.storageKey]
+
+      val discoveredCandidates = linkedMapOf<String, OstAlbumSummary>()
+      for (query in KhinsiderHtmlParser.sectionSearchQueries(section.game, section.version)) {
+        val found = runCatching { khinsiderClient.searchAlbums(query) }.getOrDefault(emptyList())
+        found.forEach { album ->
+          discoveredCandidates.putIfAbsent(album.slug, album)
+        }
+        if (discoveredCandidates.size >= 8) break
+      }
+
+      // Add curated fallback album slugs if search returned sparse results
+      KhinsiderHtmlParser.curatedFallbackSlugs(section.game, section.version).forEach { slug ->
+        discoveredCandidates.putIfAbsent(
+          slug,
+          OstAlbumSummary(
+            slug = slug,
+            title = section.version.shortLabelFor(section.game),
+            albumUrl = "${KhinsiderClient.BASE_URL}/game-soundtracks/album/$slug"
+          )
+        )
+      }
+
+      val rankedVariants = KhinsiderHtmlParser.rankAlbumsForSection(
+        discoveredCandidates.values.toList(),
+        section.game,
+        section.version
+      )
+
+      val orderedAttempts = buildList {
+        if (savedAlbum != null) add(savedAlbum)
+        rankedVariants.forEach { variant ->
+          if (none { it.slug == variant.slug || it.albumUrl == variant.albumUrl }) {
+            add(variant)
+          }
+        }
+      }.take(4)
+
+      var lastError: Throwable? = null
+      for (candidate in orderedAttempts) {
+        val result = runCatching {
+          khinsiderClient.fetchAlbumTracks(
+            album = candidate,
+            game = section.game,
+            version = section.version,
+            resolvedStreamCache = cachedStreams
+          )
+        }
+        val parsed = result.getOrNull()
+        if (parsed != null && parsed.tracks.isNotEmpty()) {
+          saveSelectedKhinsiderAlbum(section.storageKey, parsed.album)
+          saveSectionTracksToCache(section, parsed.tracks)
+          val variantsWithActive = buildList {
+            add(parsed.album)
+            rankedVariants.forEach { v ->
+              if (none { it.slug == v.slug }) add(v)
+            }
+          }
+          return@withContext Result.success(
+            KhinsiderSectionLoadOutcome(
+              activeAlbum = parsed.album,
+              albumVariants = variantsWithActive,
+              tracks = parsed.tracks
+            )
+          )
+        }
+        result.exceptionOrNull()?.let { lastError = it }
+      }
+
+      Result.failure(lastError ?: IOException("No KHInsider soundtrack tracks found for ${section.version.shortLabelFor(section.game)}."))
+    } catch (e: Exception) {
+      Log.w(TAG, "KHInsider fetch failed for ${section.storageKey}: ${e.message}")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun fetchKhinsiderAlbumForSection(
+    album: OstAlbumSummary,
+    section: OstSectionKey
+  ): Result<KhinsiderSectionLoadOutcome> = withContext(Dispatchers.IO) {
+    try {
+      val cachedStreams = streamCacheMutex.withLock { inMemoryStreamCache.toMap() }
+      val fetched = khinsiderClient.fetchAlbumTracks(
+        album = album,
+        game = section.game,
+        version = section.version,
+        resolvedStreamCache = cachedStreams
+      )
+      if (fetched.tracks.isEmpty()) {
+        return@withContext Result.failure(IOException("Album contained no playable audio tracks."))
+      }
+      saveSelectedKhinsiderAlbum(section.storageKey, fetched.album)
+      saveSectionTracksToCache(section, fetched.tracks)
+      Result.success(
+        KhinsiderSectionLoadOutcome(
+          activeAlbum = fetched.album,
+          albumVariants = listOf(fetched.album),
+          tracks = fetched.tracks
+        )
+      )
+    } catch (e: Exception) {
+      Log.w(TAG, "Failed loading KHInsider album ${album.albumUrl}: ${e.message}")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun searchKhinsiderAlbums(query: String): Result<List<OstAlbumSummary>> = withContext(Dispatchers.IO) {
+    val clean = query.trim()
+    if (clean.isBlank()) return@withContext Result.success(emptyList())
+    try {
+      val searchQuery = if (clean.contains("persona", ignoreCase = true)) {
+        clean
+      } else {
+        "Persona $clean"
+      }
+      val albums = khinsiderClient.searchAlbums(searchQuery)
+      Result.success(albums)
+    } catch (e: Exception) {
+      Log.w(TAG, "KHInsider album search failed for '$clean': ${e.message}")
+      Result.failure(e)
+    }
+  }
+
+  suspend fun resolveKhinsiderTrackStream(
+    track: OstTrack,
+    forceRefresh: Boolean = false
+  ): Result<OstTrack> = withContext(Dispatchers.IO) {
+    if (track.sourceType != OstSourceType.KHINSIDER || track.trackPageUrl.isNullOrBlank()) {
+      return@withContext Result.success(track)
+    }
+    val pageUrl = track.trackPageUrl
+    if (!forceRefresh && track.streamUrl.isNotBlank()) {
+      return@withContext Result.success(track)
+    }
+    if (!forceRefresh) {
+      val cached = streamCacheMutex.withLock { inMemoryStreamCache[pageUrl] }
+      if (!cached.isNullOrBlank()) {
+        return@withContext Result.success(track.copy(streamUrl = cached))
+      }
+    }
+    try {
+      val directUrl = khinsiderClient.resolveDirectAudioUrl(pageUrl)
+      streamCacheMutex.withLock {
+        inMemoryStreamCache[pageUrl] = directUrl
+        if (inMemoryStreamCache.size > MAX_STREAM_CACHE_ENTRIES) {
+          val keysToDrop = inMemoryStreamCache.keys.take(inMemoryStreamCache.size - MAX_STREAM_CACHE_ENTRIES)
+          keysToDrop.forEach { inMemoryStreamCache.remove(it) }
+        }
+        appPreferences.khinsiderResolvedStreamsJson = OstCatalogParsing.serializeStringMapJson(inMemoryStreamCache)
+      }
+      Result.success(track.copy(streamUrl = directUrl))
+    } catch (e: Exception) {
+      Log.w(TAG, "Failed resolving KHInsider audio for '${track.title}': ${e.message}")
+      Result.failure(e)
+    }
   }
 
   suspend fun fetchSectionTracks(
@@ -128,13 +324,11 @@ class OstCatalogRepository(
       }
 
       if (finalTracks.isNotEmpty()) {
-        val cache = loadCachedCatalog().toMutableMap()
-        cache[section.storageKey] = finalTracks
-        appPreferences.ostCatalogCacheJson = OstCatalogParsing.serializeCatalogCacheJson(cache)
+        saveSectionTracksToCache(section, finalTracks)
       }
       Result.success(finalTracks)
     } catch (e: Exception) {
-      Log.w(TAG, "OST catalog fetch failed for ${section.storageKey}: ${e.message}")
+      Log.w(TAG, "OST iTunes fallback fetch failed for ${section.storageKey}: ${e.message}")
       Result.failure(e)
     }
   }
@@ -164,8 +358,15 @@ class OstCatalogRepository(
     }
   }
 
+  private fun saveSectionTracksToCache(section: OstSectionKey, tracks: List<OstTrack>) {
+    val cache = loadCachedCatalog().toMutableMap()
+    cache[section.storageKey] = tracks
+    appPreferences.ostCatalogCacheJson = OstCatalogParsing.serializeCatalogCacheJson(cache)
+  }
+
   private companion object {
     const val TAG = "OstCatalogRepo"
+    const val MAX_STREAM_CACHE_ENTRIES = 350
   }
 }
 
@@ -243,7 +444,9 @@ object OstCatalogParsing {
       trackNumber = dto.trackNumber ?: 0,
       isPreview = true,
       isCustom = false,
-      externalTrackUrl = dto.trackViewUrl?.trim()?.takeIf { it.isNotEmpty() }
+      externalTrackUrl = dto.trackViewUrl?.trim()?.takeIf { it.isNotEmpty() },
+      sourceType = OstSourceType.ITUNES_PREVIEW,
+      trackPageUrl = null
     )
   }
 
@@ -319,6 +522,8 @@ object OstCatalogParsing {
       obj.put("isPreview", t.isPreview)
       obj.put("isCustom", t.isCustom)
       obj.put("externalTrackUrl", t.externalTrackUrl ?: "")
+      obj.put("sourceType", t.sourceType.key)
+      obj.put("trackPageUrl", t.trackPageUrl ?: "")
       arr.put(obj)
     }
     return arr
@@ -333,7 +538,17 @@ object OstCatalogParsing {
           val id = obj.optString("id", "").trim()
           val title = obj.optString("title", "").trim()
           val streamUrl = obj.optString("streamUrl", "").trim()
-          if (id.isEmpty() || title.isEmpty() || streamUrl.isEmpty()) continue
+          val trackPageUrl = obj.optString("trackPageUrl", "").trim().takeIf { it.isNotEmpty() }
+          if (id.isEmpty() || title.isEmpty() || (streamUrl.isEmpty() && trackPageUrl == null)) continue
+          val isCustom = obj.optBoolean("isCustom", false)
+          val sourceTypeRaw = obj.optString("sourceType", "")
+          val sourceType = if (sourceTypeRaw.isNotBlank()) {
+            OstSourceType.fromKey(sourceTypeRaw)
+          } else if (isCustom) {
+            OstSourceType.CUSTOM
+          } else {
+            OstSourceType.ITUNES_PREVIEW
+          }
           add(
             OstTrack(
               id = id,
@@ -347,8 +562,10 @@ object OstCatalogParsing {
               durationMs = obj.optLong("durationMs", 30_000L),
               trackNumber = obj.optInt("trackNumber", 0),
               isPreview = obj.optBoolean("isPreview", true),
-              isCustom = obj.optBoolean("isCustom", false),
-              externalTrackUrl = obj.optString("externalTrackUrl", "").takeIf { it.isNotBlank() }
+              isCustom = isCustom,
+              externalTrackUrl = obj.optString("externalTrackUrl", "").takeIf { it.isNotBlank() },
+              sourceType = sourceType,
+              trackPageUrl = trackPageUrl
             )
           )
         }
@@ -375,6 +592,70 @@ object OstCatalogParsing {
         val key = keys.next()
         val arr = root.optJSONArray(key) ?: continue
         out[key] = parseTracksJsonArray(arr.toString())
+      }
+      out
+    } catch (_: Exception) {
+      emptyMap()
+    }
+  }
+
+  fun serializeSelectedAlbumsJson(albums: Map<String, OstAlbumSummary>): String {
+    val root = JSONObject()
+    albums.forEach { (key, album) ->
+      val obj = JSONObject()
+      obj.put("slug", album.slug)
+      obj.put("title", album.title)
+      obj.put("albumUrl", album.albumUrl)
+      obj.put("artworkUrl", album.artworkUrl ?: "")
+      obj.put("subtitle", album.subtitle)
+      root.put(key, obj)
+    }
+    return root.toString()
+  }
+
+  fun parseSelectedAlbumsJson(rawJson: String): Map<String, OstAlbumSummary> {
+    return try {
+      val root = JSONObject(rawJson)
+      val out = mutableMapOf<String, OstAlbumSummary>()
+      val keys = root.keys()
+      while (keys.hasNext()) {
+        val key = keys.next()
+        val obj = root.optJSONObject(key) ?: continue
+        val slug = obj.optString("slug", "").trim()
+        val title = obj.optString("title", "").trim()
+        val url = obj.optString("albumUrl", "").trim()
+        if (slug.isEmpty() || title.isEmpty() || url.isEmpty()) continue
+        out[key] = OstAlbumSummary(
+          slug = slug,
+          title = title,
+          albumUrl = url,
+          artworkUrl = obj.optString("artworkUrl", "").takeIf { it.isNotBlank() },
+          subtitle = obj.optString("subtitle", "")
+        )
+      }
+      out
+    } catch (_: Exception) {
+      emptyMap()
+    }
+  }
+
+  fun serializeStringMapJson(map: Map<String, String>): String {
+    val root = JSONObject()
+    map.forEach { (k, v) -> root.put(k, v) }
+    return root.toString()
+  }
+
+  fun parseStringMapJson(rawJson: String): Map<String, String> {
+    return try {
+      val root = JSONObject(rawJson)
+      val out = linkedMapOf<String, String>()
+      val keys = root.keys()
+      while (keys.hasNext()) {
+        val key = keys.next()
+        val value = root.optString(key, "")
+        if (key.isNotBlank() && value.isNotBlank()) {
+          out[key] = value
+        }
       }
       out
     } catch (_: Exception) {
