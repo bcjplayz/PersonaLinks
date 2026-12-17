@@ -1094,4 +1094,271 @@ object PersonaIcons {
     }.build()
   }
 
+  val Download: ImageVector by lazy {
+    ImageVector.Builder(
+      name = "Download",
+      defaultWidth = 24.dp,
+      defaultHeight = 24.dp,
+      viewportWidth = 24f,
+      viewportHeight = 24f,
+      autoMirror = false
+    ).apply {
+      path(
+        fill = SolidColor(Color.Black),
+        fillAlpha = 1f,
+        stroke = null,
+        strokeAlpha = 1f,
+        strokeLineWidth = 1f,
+        strokeLineCap = StrokeCap.Butt,
+        strokeLineJoin = StrokeJoin.Bevel,
+        strokeLineMiter = 1f,
+        pathFillType = PathFillType.NonZero
+      ) {
+        moveTo(5.0f, 20.0f)
+        horizontalLineToRelative(14.0f)
+        verticalLineToRelative(-2.0f)
+        horizontalLineTo(5.0f)
+        verticalLineToRelative(2.0f)
+        close()
+        moveTo(19.0f, 9.0f)
+        horizontalLineToRelative(-4.0f)
+        verticalLineTo(3.0f)
+        horizontalLineTo(9.0f)
+        verticalLineToRelative(6.0f)
+        horizontalLineTo(5.0f)
+        lineToRelative(7.0f, 7.0f)
+        lineToRelative(7.0f, -7.0f)
+        close()
+      }
+    }.build()
+  }
+
+  val DownloadDone: ImageVector by lazy {
+    ImageVector.Builder(
+      name = "DownloadDone",
+      defaultWidth = 24.dp,
+      defaultHeight = 24.dp,
+      viewportWidth = 24f,
+      viewportHeight = 24f,
+      autoMirror = false
+    ).apply {
+      path(
+        fill = SolidColor(Color.Black),
+        fillAlpha = 1f,
+        stroke = null,
+        strokeAlpha = 1f,
+        strokeLineWidth = 1f,
+        strokeLineCap = StrokeCap.Butt,
+        strokeLineJoin = StrokeJoin.Bevel,
+        strokeLineMiter = 1f,
+        pathFillType = PathFillType.NonZero
+      ) {
+        moveTo(5.0f, 18.0f)
+        horizontalLineToRelative(14.0f)
+        verticalLineToRelative(2.0f)
+        horizontalLineTo(5.0f)
+        verticalLineToRelative(-2.0f)
+        close()
+        moveTo(9.6f, 15.3f)
+        lineTo(5.0f, 10.7f)
+        lineToRelative(2.0f, -1.9f)
+        lineToRelative(2.6f, 2.6f)
+        lineTo(17.0f, 4.0f)
+        lineToRelative(2.0f, 2.0f)
+        lineToRelative(-9.4f, 9.3f)
+        close()
+      }
+    }.build()
+  }
+
+  val PlaylistAdd: ImageVector by lazy {
+    ImageVector.Builder(
+      name = "PlaylistAdd",
+      defaultWidth = 24.dp,
+      defaultHeight = 24.dp,
+      viewportWidth = 24f,
+      viewportHeight = 24f,
+      autoMirror = true
+    ).apply {
+      path(
+        fill = SolidColor(Color.Black),
+        fillAlpha = 1f,
+        stroke = null,
+        strokeAlpha = 1f,
+        strokeLineWidth = 1f,
+        strokeLineCap = StrokeCap.Butt,
+        strokeLineJoin = StrokeJoin.Bevel,
+        strokeLineMiter = 1f,
+        pathFillType = PathFillType.NonZero
+      ) {
+        moveTo(14.0f, 10.0f)
+        horizontalLineTo(3.0f)
+        verticalLineToRelative(2.0f)
+        horizontalLineToRelative(11.0f)
+        verticalLineToRelative(-2.0f)
+        close()
+        moveTo(14.0f, 6.0f)
+        horizontalLineTo(3.0f)
+        verticalLineToRelative(2.0f)
+        horizontalLineToRelative(11.0f)
+        verticalLineTo(6.0f)
+        close()
+        moveTo(18.0f, 14.0f)
+        verticalLineToRelative(-4.0f)
+        horizontalLineToRelative(-2.0f)
+        verticalLineToRelative(4.0f)
+        horizontalLineToRelative(-4.0f)
+        verticalLineToRelative(2.0f)
+        horizontalLineToRelative(4.0f)
+        verticalLineToRelative(4.0f)
+        horizontalLineToRelative(2.0f)
+        verticalLineToRelative(-4.0f)
+        horizontalLineToRelative(4.0f)
+        verticalLineToRelative(-2.0f)
+        horizontalLineToRelative(-4.0f)
+        close()
+        moveTo(3.0f, 16.0f)
+        horizontalLineToRelative(7.0f)
+        verticalLineToRelative(-2.0f)
+        horizontalLineTo(3.0f)
+        verticalLineToRelative(2.0f)
+        close()
+      }
+    }.build()
+  }
+
+  val QueueMusic: ImageVector by lazy {
+    ImageVector.Builder(
+      name = "QueueMusic",
+      defaultWidth = 24.dp,
+      defaultHeight = 24.dp,
+      viewportWidth = 24f,
+      viewportHeight = 24f,
+      autoMirror = true
+    ).apply {
+      path(
+        fill = SolidColor(Color.Black),
+        fillAlpha = 1f,
+        stroke = null,
+        strokeAlpha = 1f,
+        strokeLineWidth = 1f,
+        strokeLineCap = StrokeCap.Butt,
+        strokeLineJoin = StrokeJoin.Bevel,
+        strokeLineMiter = 1f,
+        pathFillType = PathFillType.NonZero
+      ) {
+        moveTo(15.0f, 6.0f)
+        horizontalLineTo(3.0f)
+        verticalLineToRelative(2.0f)
+        horizontalLineToRelative(12.0f)
+        verticalLineTo(6.0f)
+        close()
+        moveTo(15.0f, 10.0f)
+        horizontalLineTo(3.0f)
+        verticalLineToRelative(2.0f)
+        horizontalLineToRelative(12.0f)
+        verticalLineTo(10.0f)
+        close()
+        moveTo(3.0f, 16.0f)
+        horizontalLineToRelative(8.0f)
+        verticalLineToRelative(-2.0f)
+        horizontalLineTo(3.0f)
+        verticalLineToRelative(2.0f)
+        close()
+        moveTo(17.0f, 6.0f)
+        verticalLineToRelative(8.18f)
+        curveToRelative(-0.31f, -0.11f, -0.65f, -0.18f, -1.0f, -0.18f)
+        curveToRelative(-1.66f, 0f, -3.0f, 1.34f, -3.0f, 3.0f)
+        reflectiveCurveToRelative(1.34f, 3.0f, 3.0f, 3.0f)
+        reflectiveCurveToRelative(3.0f, -1.34f, 3.0f, -3.0f)
+        verticalLineTo(8.0f)
+        horizontalLineToRelative(3.0f)
+        verticalLineTo(6.0f)
+        horizontalLineToRelative(-5.0f)
+        close()
+      }
+    }.build()
+  }
+
+  val Headphones: ImageVector by lazy {
+    ImageVector.Builder(
+      name = "Headphones",
+      defaultWidth = 24.dp,
+      defaultHeight = 24.dp,
+      viewportWidth = 24f,
+      viewportHeight = 24f,
+      autoMirror = false
+    ).apply {
+      path(
+        fill = SolidColor(Color.Black),
+        fillAlpha = 1f,
+        stroke = null,
+        strokeAlpha = 1f,
+        strokeLineWidth = 1f,
+        strokeLineCap = StrokeCap.Butt,
+        strokeLineJoin = StrokeJoin.Bevel,
+        strokeLineMiter = 1f,
+        pathFillType = PathFillType.NonZero
+      ) {
+        moveTo(12.0f, 3.0f)
+        curveToRelative(-4.97f, 0f, -9.0f, 4.03f, -9.0f, 9.0f)
+        verticalLineToRelative(7.0f)
+        curveToRelative(0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+        horizontalLineToRelative(4.0f)
+        verticalLineToRelative(-8.0f)
+        horizontalLineTo(5.0f)
+        verticalLineToRelative(-1.0f)
+        curveToRelative(0f, -3.87f, 3.13f, -7.0f, 7.0f, -7.0f)
+        reflectiveCurveToRelative(7.0f, 3.13f, 7.0f, 7.0f)
+        verticalLineToRelative(1.0f)
+        horizontalLineToRelative(-4.0f)
+        verticalLineToRelative(8.0f)
+        horizontalLineToRelative(4.0f)
+        curveToRelative(1.1f, 0f, 2.0f, -0.9f, 2.0f, -2.0f)
+        verticalLineToRelative(-7.0f)
+        curveToRelative(0f, -4.97f, -4.03f, -9.0f, -9.0f, -9.0f)
+        close()
+      }
+    }.build()
+  }
+
+  val Edit: ImageVector by lazy {
+    ImageVector.Builder(
+      name = "Edit",
+      defaultWidth = 24.dp,
+      defaultHeight = 24.dp,
+      viewportWidth = 24f,
+      viewportHeight = 24f,
+      autoMirror = false
+    ).apply {
+      path(
+        fill = SolidColor(Color.Black),
+        fillAlpha = 1f,
+        stroke = null,
+        strokeAlpha = 1f,
+        strokeLineWidth = 1f,
+        strokeLineCap = StrokeCap.Butt,
+        strokeLineJoin = StrokeJoin.Bevel,
+        strokeLineMiter = 1f,
+        pathFillType = PathFillType.NonZero
+      ) {
+        moveTo(3.0f, 17.25f)
+        verticalLineTo(21.0f)
+        horizontalLineToRelative(3.75f)
+        lineTo(17.81f, 9.94f)
+        lineToRelative(-3.75f, -3.75f)
+        lineTo(3.0f, 17.25f)
+        close()
+        moveTo(20.71f, 7.04f)
+        curveToRelative(0.39f, -0.39f, 0.39f, -1.02f, 0f, -1.41f)
+        lineToRelative(-2.34f, -2.34f)
+        curveToRelative(-0.39f, -0.39f, -1.02f, -0.39f, -1.41f, 0f)
+        lineToRelative(-1.83f, 1.83f)
+        lineToRelative(3.75f, 3.75f)
+        lineToRelative(1.83f, -1.83f)
+        close()
+      }
+    }.build()
+  }
+
 }

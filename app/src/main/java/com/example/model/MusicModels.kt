@@ -106,3 +106,37 @@ data class MusicPlaybackUiState(
   val pausedByCeremony: Boolean = false,
   val errorMessage: String? = null
 )
+
+enum class OstLibrarySection(val label: String) {
+  ALL_OST("ALL OST"),
+  PLAYLISTS("PLAYLISTS"),
+  OFFLINE("OFFLINE"),
+  MY_TRACKS("MY TRACKS")
+}
+
+sealed interface OstDownloadState {
+  data object NotDownloaded : OstDownloadState
+  data class Downloading(val progressPercent: Int) : OstDownloadState
+  data class Downloaded(
+    val localFileUri: String,
+    val sizeBytes: Long,
+    val exportedToDownloads: Boolean = false
+  ) : OstDownloadState
+  data class Failed(val message: String) : OstDownloadState
+}
+
+data class OfflineOstRecord(
+  val track: OstTrack,
+  val localFilePath: String,
+  val sizeBytes: Long,
+  val exportedToDownloads: Boolean = false,
+  val downloadedAtMs: Long = 0L
+)
+
+data class OstPlaylist(
+  val id: String,
+  val name: String,
+  val createdAtMs: Long,
+  val tracks: List<OstTrack>
+)
+

@@ -67,6 +67,7 @@ fun SystemSettingsScreen(
   hasCustomAudio: Boolean,
   sfxEnabled: Boolean,
   bgmEnabled: Boolean,
+  backgroundAudioEnabled: Boolean = true,
   romanceRouteEnabled: Boolean,
   allowDuplicateArcana: Boolean,
   afterSchoolStartMinutes: Int,
@@ -81,6 +82,7 @@ fun SystemSettingsScreen(
   onSelectTheme: (PersonaThemeMode) -> Unit,
   onToggleSfx: (Boolean) -> Unit,
   onToggleBgm: (Boolean) -> Unit,
+  onToggleBackgroundAudio: (Boolean) -> Unit = {},
   onToggleRomanceRoute: (Boolean) -> Unit,
   onToggleAllowDuplicateArcana: (Boolean) -> Unit,
   onUpdateAfterSchoolStartMinutes: (Int) -> Unit,
@@ -351,6 +353,13 @@ fun SystemSettingsScreen(
             subtitle = "Rank-Up & Velvet Room ceremony score",
             checked = bgmEnabled,
             onCheckedChange = onToggleBgm
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          AudioToggleRow(
+            title = "Background OST Playback",
+            subtitle = "Keep Sound tab tracks playing when switching apps or locking screen",
+            checked = backgroundAudioEnabled,
+            onCheckedChange = onToggleBackgroundAudio
           )
           Spacer(modifier = Modifier.height(6.dp))
           AudioToggleRow(

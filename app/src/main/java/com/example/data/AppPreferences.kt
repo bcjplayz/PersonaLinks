@@ -91,6 +91,24 @@ class AppPreferences(context: Context) {
       prefs.edit().putString(KEY_KHINSIDER_RESOLVED_STREAMS, value).apply()
     }
 
+  var backgroundAudioEnabled: Boolean
+    get() = prefs.getBoolean(KEY_BACKGROUND_AUDIO_ENABLED, true)
+    set(value) {
+      prefs.edit().putBoolean(KEY_BACKGROUND_AUDIO_ENABLED, value).apply()
+    }
+
+  var offlineOstRecordsJson: String
+    get() = prefs.getString(KEY_OFFLINE_OST_RECORDS, "[]") ?: "[]"
+    set(value) {
+      prefs.edit().putString(KEY_OFFLINE_OST_RECORDS, value).apply()
+    }
+
+  var customPlaylistsJson: String
+    get() = prefs.getString(KEY_CUSTOM_PLAYLISTS, "[]") ?: "[]"
+    set(value) {
+      prefs.edit().putString(KEY_CUSTOM_PLAYLISTS, value).apply()
+    }
+
   companion object {
     private const val PREFS_NAME = "slink_ui_prefs"
     private const val KEY_ALLOW_DUPLICATE_ARCANA = "allow_duplicate_arcana"
@@ -107,6 +125,9 @@ class AppPreferences(context: Context) {
     private const val KEY_CUSTOM_OST_TRACKS = "custom_ost_tracks_json"
     private const val KEY_KHINSIDER_SELECTED_ALBUMS = "khinsider_selected_albums_json"
     private const val KEY_KHINSIDER_RESOLVED_STREAMS = "khinsider_resolved_streams_json"
+    private const val KEY_BACKGROUND_AUDIO_ENABLED = "background_audio_enabled"
+    private const val KEY_OFFLINE_OST_RECORDS = "offline_ost_records_json"
+    private const val KEY_CUSTOM_PLAYLISTS = "custom_playlists_json"
 
     const val DEFAULT_AFTER_SCHOOL_START_MIN = 13 * 60 // 1:00 PM
     const val MIN_AFTER_SCHOOL_START_MIN = 13 * 60     // 1:00 PM

@@ -71,7 +71,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.model.MusicPlaybackUiState
+import com.example.model.OfflineOstRecord
 import com.example.model.OstAlbumSummary
+import com.example.model.OstDownloadState
+import com.example.model.OstLibrarySection
+import com.example.model.OstPlaylist
 import com.example.model.OstRepeatMode
 import com.example.model.OstSectionKey
 import com.example.model.OstSectionLoadState
@@ -79,8 +83,16 @@ import com.example.model.OstSourceType
 import com.example.model.OstTrack
 import com.example.model.OstVersionTier
 import com.example.model.PersonaThemeMode
+import com.example.ui.components.AddToPlaylistDialog
+import com.example.ui.components.BackgroundAudioStatusBar
+import com.example.ui.components.ConfirmActionDialog
+import com.example.ui.components.CreateOrRenamePlaylistDialog
+import com.example.ui.components.MusicLibrarySectionBar
+import com.example.ui.components.OfflineLibrarySummaryCard
 import com.example.ui.components.P3RListBackdrop
 import com.example.ui.components.PersonaSectionHeader
+import com.example.ui.components.PlaylistDetailHeaderCard
+import com.example.ui.components.PlaylistSummaryCard
 import com.example.ui.theme.AntonFontFamily
 import com.example.ui.theme.CosmeticaFontFamily
 import com.example.ui.theme.LibreFranklinFontFamily
@@ -99,6 +111,9 @@ fun MusicPlayerScreen(
   selectedVersion: OstVersionTier,
   searchQuery: String,
   showCustomTracksOnly: Boolean,
+  librarySection: OstLibrarySection = OstLibrarySection.ALL_OST,
+  selectedPlaylistId: String? = null,
+  backgroundAudioEnabled: Boolean = true,
   catalogBySection: Map<String, List<OstTrack>>,
   loadStateBySection: Map<String, OstSectionLoadState>,
   activeAlbumBySection: Map<String, OstAlbumSummary>,
@@ -108,9 +123,14 @@ fun MusicPlayerScreen(
   remoteSearchResults: List<OstTrack>,
   isRemoteSearching: Boolean,
   customTracks: List<OstTrack>,
+  downloadStates: Map<String, OstDownloadState> = emptyMap(),
+  offlineRecords: List<OfflineOstRecord> = emptyList(),
+  playlists: List<OstPlaylist> = emptyList(),
   playbackState: MusicPlaybackUiState,
   onSelectGame: (PersonaThemeMode) -> Unit,
   onSelectVersion: (OstVersionTier) -> Unit,
+  onSelectLibrarySection: (OstLibrarySection) -> Unit = {},
+  onToggleBackgroundAudio: (Boolean) -> Unit = {},
   onSearchQueryChange: (String) -> Unit,
   onRemoteSearch: (String) -> Unit,
   onSearchKhinsiderAlbums: (String) -> Unit,
@@ -127,6 +147,17 @@ fun MusicPlayerScreen(
   onToggleShuffle: () -> Unit,
   onCycleRepeat: () -> Unit,
   onStopPlayback: () -> Unit,
+  onDownloadTrack: (OstTrack) -> Unit = {},
+  onDownloadBatch: (List<OstTrack>) -> Unit = {},
+  onDeleteOfflineTrack: (String) -> Unit = {},
+  onOpenPlaylist: (String) -> Unit = {},
+  onClosePlaylist: () -> Unit = {},
+  onCreatePlaylist: (String, OstTrack?) -> Unit = { _, _ -> },
+  onRenamePlaylist: (String, String) -> Unit = { _, _ -> },
+  onDeletePlaylist: (String) -> Unit = {},
+  onAddTrackToPlaylist: (String, OstTrack) -> Unit = { _, _ -> },
+  onRemoveTrackFromPlaylist: (String, String) -> Unit = { _, _ -> },
+  onPlayPlaylist: (OstPlaylist, Boolean) -> Unit = { _, _ -> },
   onAddCustomLocalTrack: (Uri, String, String, PersonaThemeMode, OstVersionTier, String?) -> Unit,
   onAddCustomStreamUrlTrack: (String, String, String, PersonaThemeMode, OstVersionTier) -> Unit,
   onDeleteCustomTrack: (String) -> Unit,
@@ -139,6 +170,11 @@ fun MusicPlayerScreen(
 
   var addCustomDialogVisible by remember { mutableStateOf(false) }
   var albumBrowserDialogVisible by remember { mutableStateOf(false) }
+  var playlistPickerTargetTrack by remember { mutableStateOf<OstTrack?>(null) }
+  var createPlaylistDialogVisible by remember { mutableStateOf(false) }
+  var renamingPlaylist by remember { mutableStateOf<OstPlaylist?>(null) }
+  var confirmDeletePlaylist by remember { mutableStateOf<OstPlaylist?>(null) }
+  var confirmDeleteOfflineTrack by remember { mutableStateOf<OstTrack?>(null) }
 
   val sectionKey = remember(selectedGame, selectedVersion) {
     OstSectionKey(selectedGame, selectedVersion)
@@ -225,115 +261,143 @@ fun MusicPlayerScreen(
           )
         }
 
-        // Game Switcher: Persona 5 | Persona 4 | Persona 3
+        // Background Audio Mode toggle
         item {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(6.dp))
-              .background(surfaceBg)
-              .border(1.5.dp, surfaceBorder, RoundedCornerShape(6.dp))
-              .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
+          BackgroundAudioStatusBar(
+            enabled = backgroundAudioEnabled,
+            surfaceBg = surfaceBg,
+            surfaceBorder = surfaceBorder,
+            surfaceText = surfaceText,
+            surfaceMuted = surfaceMuted,
+            onToggle = onToggleBackgroundAudio
+          )
+        }
+
+        // Library Section Tabs: ALL OST | PLAYLISTS | OFFLINE | MY TRACKS
+        item {
+          MusicLibrarySectionBar(
+            selectedSection = librarySection,
+            playlistCount = playlists.size,
+            offlineCount = offlineRecords.size,
+            customCount = customTracks.size,
+            surfaceBg = surfaceBg,
+            surfaceBorder = surfaceBorder,
+            surfaceText = surfaceText,
+            onSelectSection = onSelectLibrarySection
+          )
+        }
+
+        // Game & Edition Switcher (when browsing OST catalog or custom tracks)
+        if (librarySection == OstLibrarySection.ALL_OST || librarySection == OstLibrarySection.MY_TRACKS) {
+          item {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(surfaceBg)
+                .border(1.5.dp, surfaceBorder, RoundedCornerShape(6.dp))
+                .padding(10.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-              listOf(PersonaThemeMode.P5, PersonaThemeMode.P4, PersonaThemeMode.P3).forEach { game ->
-                val isSelected = selectedGame == game
-                val gameColor = gameAccentColor(game)
-                val gameOnColor = if (game == PersonaThemeMode.P4 || game == PersonaThemeMode.P3) Color.Black else Color.White
-                val bg = if (isSelected) gameColor else Color.Transparent
-                val fg = if (isSelected) gameOnColor else surfaceText
-                val border = if (isSelected) gameColor else surfaceBorder.copy(alpha = 0.45f)
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                listOf(PersonaThemeMode.P5, PersonaThemeMode.P4, PersonaThemeMode.P3).forEach { game ->
+                  val isSelected = selectedGame == game
+                  val gameColor = gameAccentColor(game)
+                  val gameOnColor = if (game == PersonaThemeMode.P4 || game == PersonaThemeMode.P3) Color.Black else Color.White
+                  val bg = if (isSelected) gameColor else Color.Transparent
+                  val fg = if (isSelected) gameOnColor else surfaceText
+                  val border = if (isSelected) gameColor else surfaceBorder.copy(alpha = 0.45f)
 
-                Box(
-                  modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(bg)
-                    .border(1.5.dp, border, RoundedCornerShape(4.dp))
-                    .clickable(role = Role.Tab) { onSelectGame(game) }
-                    .minimumInteractiveComponentSize()
-                    .testTag("music_game_${game.key}"),
-                  contentAlignment = Alignment.Center
-                ) {
-                  Text(
-                    text = when (game) {
-                      PersonaThemeMode.P5 -> "PERSONA 5"
-                      PersonaThemeMode.P4 -> "PERSONA 4"
-                      PersonaThemeMode.P3 -> "PERSONA 3"
-                    },
-                    style = MaterialTheme.typography.labelLarge.copy(
-                      fontFamily = displayFont,
-                      fontWeight = if (palette.mode == PersonaThemeMode.P4) FontWeight.Normal else FontWeight.Black,
-                      fontSize = 13.sp,
-                      color = fg
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-              }
-            }
-
-            // Subsection Switcher: OG OST vs Remake / Enhanced OST
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              OstVersionTier.entries.forEach { tier ->
-                val isSelected = selectedVersion == tier
-                val keyForCount = OstSectionKey(selectedGame, tier).storageKey
-                val count = (catalogBySection[keyForCount]?.size ?: 0) +
-                  customTracks.count { it.game == selectedGame && it.version == tier }
-                val activeBg = gameAccentColor(selectedGame).copy(alpha = 0.22f)
-                val activeBorder = gameAccentColor(selectedGame)
-
-                Row(
-                  modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (isSelected) activeBg else Color.Transparent)
-                    .border(
-                      width = if (isSelected) 2.dp else 1.dp,
-                      color = if (isSelected) activeBorder else surfaceBorder.copy(alpha = 0.4f),
-                      shape = RoundedCornerShape(4.dp)
-                    )
-                    .clickable(role = Role.Tab) { onSelectVersion(tier) }
-                    .minimumInteractiveComponentSize()
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .testTag("music_version_${tier.key}"),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.Center
-                ) {
-                  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  Box(
+                    modifier = Modifier
+                      .weight(1f)
+                      .heightIn(min = 48.dp)
+                      .clip(RoundedCornerShape(4.dp))
+                      .background(bg)
+                      .border(1.5.dp, border, RoundedCornerShape(4.dp))
+                      .clickable(role = Role.Tab) { onSelectGame(game) }
+                      .minimumInteractiveComponentSize()
+                      .testTag("music_game_${game.key}"),
+                    contentAlignment = Alignment.Center
+                  ) {
                     Text(
-                      text = tier.shortLabelFor(selectedGame).uppercase(),
-                      style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp,
-                        color = surfaceText
+                      text = when (game) {
+                        PersonaThemeMode.P5 -> "PERSONA 5"
+                        PersonaThemeMode.P4 -> "PERSONA 4"
+                        PersonaThemeMode.P3 -> "PERSONA 3"
+                      },
+                      style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = displayFont,
+                        fontWeight = if (palette.mode == PersonaThemeMode.P4) FontWeight.Normal else FontWeight.Black,
+                        fontSize = 13.sp,
+                        color = fg
                       ),
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                      text = if (tier == OstVersionTier.ORIGINAL) {
-                        if (count > 0) "Original OST • $count" else "Original OST"
-                      } else {
-                        if (count > 0) "Remake OST • $count" else "Remake OST"
-                      },
-                      style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 10.sp,
-                        color = surfaceMuted
-                      ),
-                      maxLines = 1
-                    )
+                  }
+                }
+              }
+
+              // Subsection Switcher: OG OST vs Remake / Enhanced OST
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                OstVersionTier.entries.forEach { tier ->
+                  val isSelected = selectedVersion == tier
+                  val keyForCount = OstSectionKey(selectedGame, tier).storageKey
+                  val count = (catalogBySection[keyForCount]?.size ?: 0) +
+                    customTracks.count { it.game == selectedGame && it.version == tier }
+                  val activeBg = gameAccentColor(selectedGame).copy(alpha = 0.22f)
+                  val activeBorder = gameAccentColor(selectedGame)
+
+                  Row(
+                    modifier = Modifier
+                      .weight(1f)
+                      .heightIn(min = 48.dp)
+                      .clip(RoundedCornerShape(4.dp))
+                      .background(if (isSelected) activeBg else Color.Transparent)
+                      .border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) activeBorder else surfaceBorder.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(4.dp)
+                      )
+                      .clickable(role = Role.Tab) { onSelectVersion(tier) }
+                      .minimumInteractiveComponentSize()
+                      .padding(horizontal = 8.dp, vertical = 6.dp)
+                      .testTag("music_version_${tier.key}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                  ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                      Text(
+                        text = tier.shortLabelFor(selectedGame).uppercase(),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                          fontFamily = PlusJakartaFontFamily,
+                          fontWeight = FontWeight.ExtraBold,
+                          fontSize = 12.sp,
+                          color = surfaceText
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                      Text(
+                        text = if (tier == OstVersionTier.ORIGINAL) {
+                          if (count > 0) "Original OST • $count" else "Original OST"
+                        } else {
+                          if (count > 0) "Remake OST • $count" else "Remake OST"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                          fontSize = 10.sp,
+                          color = surfaceMuted
+                        ),
+                        maxLines = 1
+                      )
+                    }
                   }
                 }
               }
@@ -343,8 +407,11 @@ fun MusicPlayerScreen(
 
         // Now Playing Deck
         item {
+          val currentDownloadState = playbackState.currentTrack?.let { downloadStates[it.id] }
+            ?: OstDownloadState.NotDownloaded
           NowPlayingDeckCard(
             playbackState = playbackState,
+            currentDownloadState = currentDownloadState,
             surfaceBg = surfaceBg,
             surfaceBorder = surfaceBorder,
             surfaceText = surfaceText,
@@ -356,6 +423,15 @@ fun MusicPlayerScreen(
             onToggleShuffle = onToggleShuffle,
             onCycleRepeat = onCycleRepeat,
             onStopPlayback = onStopPlayback,
+            onAddToPlaylist = { track -> playlistPickerTargetTrack = track },
+            onDownloadTrack = { track ->
+              val st = downloadStates[track.id]
+              if (st is OstDownloadState.Downloaded) {
+                confirmDeleteOfflineTrack = track
+              } else {
+                onDownloadTrack(track)
+              }
+            },
             onOpenExternalUrl = { url ->
               try {
                 uriHandler.openUri(url)
@@ -365,447 +441,673 @@ fun MusicPlayerScreen(
           )
         }
 
-        // Search & Action Controls
-        item {
-          Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = {
-                  Text(
-                    text = "Filter tracks or search KHInsider...",
-                    color = palette.textMuted,
-                    maxLines = 1
-                  )
-                },
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search OST",
-                    tint = palette.accentMain
-                  )
-                },
-                trailingIcon = {
-                  if (searchQuery.isNotBlank()) {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
-                      Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Clear search",
-                        tint = palette.textMuted
-                      )
-                    }
-                  }
-                },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                  focusedContainerColor = palette.inputBg,
-                  unfocusedContainerColor = palette.inputBg,
-                  focusedTextColor = palette.inputText,
-                  unfocusedTextColor = palette.inputText,
-                  focusedBorderColor = palette.accentMain,
-                  unfocusedBorderColor = palette.borderColor
-                ),
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("music_search_input")
-              )
-
-              if (searchQuery.isNotBlank()) {
-                Button(
-                  onClick = {
-                    onSearchKhinsiderAlbums(searchQuery)
-                    albumBrowserDialogVisible = true
-                  },
-                  enabled = !isSearchingKhinsider,
-                  colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.accentMain,
-                    contentColor = palette.onAccent
-                  ),
-                  modifier = Modifier
-                    .heightIn(min = 52.dp)
-                    .testTag("music_remote_search_btn")
-                ) {
-                  if (isSearchingKhinsider || isRemoteSearching) {
-                    CircularProgressIndicator(
-                      modifier = Modifier.size(18.dp),
-                      strokeWidth = 2.dp,
-                      color = palette.onAccent
-                    )
-                  } else {
-                    Text("ALBUMS", fontWeight = FontWeight.Black)
-                  }
-                }
-              }
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              // My Tracks filter chip
-              Row(
-                modifier = Modifier
-                  .heightIn(min = 48.dp)
-                  .clip(RoundedCornerShape(4.dp))
-                  .background(
-                    if (showCustomTracksOnly) palette.accentMain else surfaceBg
-                  )
-                  .border(
-                    1.5.dp,
-                    if (showCustomTracksOnly) palette.accentMain else surfaceBorder.copy(alpha = 0.6f),
-                    RoundedCornerShape(4.dp)
-                  )
-                  .clickable(role = Role.Button) { onToggleCustomOnly() }
-                  .minimumInteractiveComponentSize()
-                  .padding(horizontal = 10.dp)
-                  .testTag("music_my_tracks_filter_btn"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-              ) {
-                Icon(
-                  imageVector = PersonaIcons.LibraryMusic,
-                  contentDescription = null,
-                  tint = if (showCustomTracksOnly) palette.onAccent else palette.accentMain,
-                  modifier = Modifier.size(16.dp)
-                )
-                Text(
-                  text = "MY TRACKS (${customForSection.size})",
-                  style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 11.sp,
-                    color = if (showCustomTracksOnly) palette.onAccent else surfaceText
-                  ),
-                  maxLines = 1
+        when (librarySection) {
+          OstLibrarySection.PLAYLISTS -> {
+            val activePlaylist = selectedPlaylistId?.let { id -> playlists.firstOrNull { it.id == id } }
+            if (activePlaylist != null) {
+              item {
+                PlaylistDetailHeaderCard(
+                  playlist = activePlaylist,
+                  surfaceBg = surfaceBg,
+                  surfaceBorder = surfaceBorder,
+                  surfaceText = surfaceText,
+                  surfaceMuted = surfaceMuted,
+                  onBack = onClosePlaylist,
+                  onPlayAll = { onPlayPlaylist(activePlaylist, false) },
+                  onShufflePlay = { onPlayPlaylist(activePlaylist, true) },
+                  onDownloadAll = { onDownloadBatch(activePlaylist.tracks) },
+                  onRename = { renamingPlaylist = activePlaylist },
+                  onDelete = { confirmDeletePlaylist = activePlaylist }
                 )
               }
-
-              // Add Local Audio / Stream URL button
-              Row(
-                modifier = Modifier
-                  .weight(1f)
-                  .heightIn(min = 48.dp)
-                  .clip(RoundedCornerShape(4.dp))
-                  .background(surfaceBg)
-                  .border(1.5.dp, palette.accentMain, RoundedCornerShape(4.dp))
-                  .clickable(role = Role.Button) { addCustomDialogVisible = true }
-                  .minimumInteractiveComponentSize()
-                  .padding(horizontal = 10.dp)
-                  .testTag("music_add_custom_btn"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-              ) {
-                Icon(
-                  imageVector = Icons.Default.Add,
-                  contentDescription = null,
-                  tint = palette.accentMain,
-                  modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                  text = "ADD AUDIO / URL",
-                  style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 11.sp,
-                    color = surfaceText
-                  ),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-              }
-
-              // Refresh API Catalog button
-              Box(
-                modifier = Modifier
-                  .size(48.dp)
-                  .clip(RoundedCornerShape(4.dp))
-                  .background(surfaceBg)
-                  .border(1.5.dp, surfaceBorder.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
-                  .clickable(role = Role.Button) { onRefreshSection() }
-                  .minimumInteractiveComponentSize()
-                  .testTag("music_refresh_btn"),
-                contentAlignment = Alignment.Center
-              ) {
-                if (loadState is OstSectionLoadState.Loading) {
-                  CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = palette.accentMain
-                  )
-                } else {
-                  Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh OST catalog",
-                    tint = palette.accentMain
-                  )
-                }
-              }
-            }
-          }
-        }
-
-        // KHInsider Active Album & Source Switcher Banner
-        item {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(6.dp))
-              .background(surfaceBg)
-              .border(1.dp, surfaceBorder.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-              .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              Column(
-                modifier = Modifier
-                  .weight(1f)
-                  .padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-              ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                  val sourceAccent = gameAccentColor(selectedGame)
-                  Box(
+              if (activePlaylist.tracks.isEmpty()) {
+                item {
+                  Column(
                     modifier = Modifier
-                      .clip(RoundedCornerShape(3.dp))
-                      .background(
-                        if (activeSectionSource == OstSourceType.KHINSIDER) {
-                          sourceAccent.copy(alpha = 0.24f)
-                        } else {
-                          surfaceMuted.copy(alpha = 0.2f)
-                        }
-                      )
-                      .border(
-                        1.dp,
-                        if (activeSectionSource == OstSourceType.KHINSIDER) sourceAccent else surfaceMuted,
-                        RoundedCornerShape(3.dp)
-                      )
-                      .padding(horizontal = 5.dp, vertical = 1.dp)
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(6.dp))
+                      .background(surfaceBg)
+                      .border(1.dp, surfaceBorder.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                      .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                   ) {
                     Text(
-                      text = if (activeSectionSource == OstSourceType.KHINSIDER) {
-                        "KHINSIDER • FULL MP3"
-                      } else {
-                        "30S PREVIEW FALLBACK"
-                      },
-                      style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Black,
-                        color = surfaceText
-                      )
+                      text = "This playlist has no tracks yet. Browse ALL OST and tap the + Playlist button on any song to add it here.",
+                      color = surfaceMuted,
+                      style = MaterialTheme.typography.bodyMedium,
+                      textAlign = TextAlign.Center
                     )
-                  }
-                  if (loadState is OstSectionLoadState.Ready && loadState.fromCache) {
-                    Text(
-                      text = "CACHED",
-                      style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = surfaceMuted
-                      )
-                    )
-                  }
-                }
-                Text(
-                  text = when {
-                    showCustomTracksOnly -> "Custom Local & URL Tracks (${customForSection.size})"
-                    activeSectionSource == OstSourceType.KHINSIDER && activeAlbum != null -> activeAlbum.title
-                    activeSectionSource == OstSourceType.ITUNES_PREVIEW -> "${selectedVersion.shortLabelFor(selectedGame)} (iTunes 30s Fallback)"
-                    else -> "${selectedVersion.shortLabelFor(selectedGame)} Full OST"
-                  },
-                  style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.5.sp,
-                    color = surfaceText
-                  ),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-                val subNote = when {
-                  showCustomTracksOnly -> "Saved locally for ${selectedVersion.shortLabelFor(selectedGame)}."
-                  loadState is OstSectionLoadState.Ready && !loadState.fallbackNote.isNullOrBlank() -> loadState.fallbackNote
-                  activeSectionSource == OstSourceType.KHINSIDER -> "Full tracks resolve on demand when tapped (0 extra APK size)."
-                  else -> "30s preview fallback active. Tap Albums to switch or retry KHInsider."
-                }
-                Text(
-                  text = subNote,
-                  style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 10.5.sp,
-                    color = surfaceMuted
-                  ),
-                  maxLines = 2,
-                  overflow = TextOverflow.Ellipsis
-                )
-              }
-
-              OutlinedButton(
-                onClick = { albumBrowserDialogVisible = true },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                modifier = Modifier
-                  .heightIn(min = 48.dp)
-                  .testTag("music_khinsider_albums_btn")
-              ) {
-                Text(
-                  text = "ALBUMS",
-                  fontWeight = FontWeight.Black,
-                  fontSize = 11.sp,
-                  color = palette.accentMain
-                )
-              }
-            }
-          }
-        }
-
-        // Tracklist states
-        when {
-          filteredTracks.isEmpty() && loadState is OstSectionLoadState.Loading && !showCustomTracksOnly -> {
-            item {
-              Box(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(6.dp))
-                  .background(surfaceBg)
-                  .border(1.dp, surfaceBorder.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                  .padding(28.dp),
-                contentAlignment = Alignment.Center
-              ) {
-                Column(
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                  CircularProgressIndicator(color = palette.accentMain)
-                  Text(
-                    text = "Scanning KHInsider for ${selectedVersion.shortLabelFor(selectedGame)}...",
-                    color = surfaceText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                  )
-                }
-              }
-            }
-          }
-          filteredTracks.isEmpty() && loadState is OstSectionLoadState.Error && !showCustomTracksOnly -> {
-            item {
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(6.dp))
-                  .background(surfaceBg)
-                  .border(1.5.dp, SeverDangerRed.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                  .padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-              ) {
-                Text(
-                  text = loadState.message,
-                  color = surfaceText,
-                  style = MaterialTheme.typography.bodyMedium,
-                  textAlign = TextAlign.Center
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                  Button(
-                    onClick = onRetryKhinsider,
-                    colors = ButtonDefaults.buttonColors(
-                      containerColor = palette.accentMain,
-                      contentColor = palette.onAccent
-                    ),
-                    modifier = Modifier.testTag("music_retry_btn")
-                  ) {
-                    Text("RETRY KHINSIDER", fontWeight = FontWeight.Bold)
-                  }
-                  OutlinedButton(onClick = onUseItunesFallback) {
-                    Text("30S FALLBACK", color = surfaceText)
-                  }
-                }
-              }
-            }
-          }
-          filteredTracks.isEmpty() -> {
-            item {
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(6.dp))
-                  .background(surfaceBg)
-                  .border(1.dp, surfaceBorder.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                  .padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-              ) {
-                Text(
-                  text = when {
-                    showCustomTracksOnly -> "No custom tracks added for ${selectedVersion.shortLabelFor(selectedGame)} yet."
-                    searchQuery.isNotBlank() -> "No tracks matching \"$searchQuery\" in this album."
-                    else -> "No tracks loaded yet."
-                  },
-                  color = surfaceMuted,
-                  style = MaterialTheme.typography.bodyMedium,
-                  textAlign = TextAlign.Center
-                )
-                if (searchQuery.isNotBlank() && !showCustomTracksOnly) {
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                      onClick = {
-                        onSearchKhinsiderAlbums(searchQuery)
-                        albumBrowserDialogVisible = true
-                      },
+                      onClick = { onSelectLibrarySection(OstLibrarySection.ALL_OST) },
                       colors = ButtonDefaults.buttonColors(
                         containerColor = palette.accentMain,
                         contentColor = palette.onAccent
                       )
                     ) {
-                      Text("SEARCH KHINSIDER", fontWeight = FontWeight.Bold)
+                      Text("BROWSE OST TRACKS", fontWeight = FontWeight.Black)
                     }
-                    OutlinedButton(onClick = { onRemoteSearch(searchQuery) }) {
-                      Text("30S PREVIEW API", color = surfaceText)
+                  }
+                }
+              } else {
+                itemsIndexed(
+                  items = activePlaylist.tracks,
+                  key = { _, item -> "pl_${activePlaylist.id}_${item.id}" }
+                ) { index, track ->
+                  val isCurrent = playbackState.currentTrack?.id == track.id
+                  val isResolving = playbackState.resolvingTrackId == track.id
+                  val dlState = downloadStates[track.id] ?: OstDownloadState.NotDownloaded
+                  OstTrackRowCard(
+                    index = index + 1,
+                    track = track,
+                    isCurrent = isCurrent,
+                    isPlaying = isCurrent && playbackState.isPlaying,
+                    isResolving = isResolving,
+                    downloadState = dlState,
+                    surfaceBg = surfaceBg,
+                    surfaceBorder = surfaceBorder,
+                    surfaceText = surfaceText,
+                    surfaceMuted = surfaceMuted,
+                    onClick = {
+                      if (isCurrent) onTogglePlayPause() else onPlayTrack(track, activePlaylist.tracks)
+                    },
+                    onAddToPlaylist = { playlistPickerTargetTrack = track },
+                    onDownloadClick = {
+                      if (dlState is OstDownloadState.Downloaded) {
+                        confirmDeleteOfflineTrack = track
+                      } else {
+                        onDownloadTrack(track)
+                      }
+                    },
+                    onRemoveTrack = { onRemoveTrackFromPlaylist(activePlaylist.id, track.id) },
+                    removeContentDescription = "Remove from playlist"
+                  )
+                }
+              }
+            } else {
+              item {
+                Button(
+                  onClick = { createPlaylistDialogVisible = true },
+                  colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.accentMain,
+                    contentColor = palette.onAccent
+                  ),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .testTag("music_create_playlist_btn")
+                ) {
+                  Icon(imageVector = PersonaIcons.PlaylistAdd, contentDescription = null)
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("CREATE PLAYLIST", fontWeight = FontWeight.Black)
+                }
+              }
+
+              if (playlists.isEmpty()) {
+                item {
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(6.dp))
+                      .background(surfaceBg)
+                      .border(1.dp, surfaceBorder.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                      .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                    Text(
+                      text = "No custom playlists yet. Create a playlist above or tap the + Playlist button on any OST track.",
+                      color = surfaceMuted,
+                      style = MaterialTheme.typography.bodyMedium,
+                      textAlign = TextAlign.Center
+                    )
+                  }
+                }
+              } else {
+                itemsIndexed(
+                  items = playlists,
+                  key = { _, item -> item.id }
+                ) { _, pl ->
+                  PlaylistSummaryCard(
+                    playlist = pl,
+                    surfaceBg = surfaceBg,
+                    surfaceBorder = surfaceBorder,
+                    surfaceText = surfaceText,
+                    surfaceMuted = surfaceMuted,
+                    onOpen = { onOpenPlaylist(pl.id) },
+                    onPlay = { onPlayPlaylist(pl, false) },
+                    onShufflePlay = { onPlayPlaylist(pl, true) },
+                    onRename = { renamingPlaylist = pl },
+                    onDelete = { confirmDeletePlaylist = pl }
+                  )
+                }
+              }
+            }
+          }
+
+          OstLibrarySection.OFFLINE -> {
+            val offlineTracks = offlineRecords.map { it.track }
+            item {
+              OfflineLibrarySummaryCard(
+                records = offlineRecords,
+                surfaceBg = surfaceBg,
+                surfaceBorder = surfaceBorder,
+                surfaceText = surfaceText,
+                surfaceMuted = surfaceMuted,
+                onPlayAll = {
+                  offlineTracks.firstOrNull()?.let { first ->
+                    onPlayTrack(first, offlineTracks)
+                  }
+                },
+                onShufflePlay = {
+                  if (offlineTracks.isNotEmpty()) {
+                    if (!playbackState.shuffleEnabled) onToggleShuffle()
+                    onPlayTrack(offlineTracks.random(), offlineTracks)
+                  }
+                }
+              )
+            }
+            if (offlineTracks.isEmpty()) {
+              item {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(surfaceBg)
+                    .border(1.dp, surfaceBorder.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                    .padding(22.dp),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Text(
+                    text = "No offline MP3s downloaded yet. Open ALL OST and tap the Download button on any track.",
+                    color = surfaceMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                  )
+                }
+              }
+            } else {
+              itemsIndexed(
+                items = offlineTracks,
+                key = { _, item -> "off_${item.id}" }
+              ) { index, track ->
+                val isCurrent = playbackState.currentTrack?.id == track.id
+                val dlState = downloadStates[track.id] ?: OstDownloadState.NotDownloaded
+                OstTrackRowCard(
+                  index = index + 1,
+                  track = track,
+                  isCurrent = isCurrent,
+                  isPlaying = isCurrent && playbackState.isPlaying,
+                  isResolving = false,
+                  downloadState = dlState,
+                  surfaceBg = surfaceBg,
+                  surfaceBorder = surfaceBorder,
+                  surfaceText = surfaceText,
+                  surfaceMuted = surfaceMuted,
+                  onClick = {
+                    if (isCurrent) onTogglePlayPause() else onPlayTrack(track, offlineTracks)
+                  },
+                  onAddToPlaylist = { playlistPickerTargetTrack = track },
+                  onDownloadClick = { confirmDeleteOfflineTrack = track },
+                  onRemoveTrack = { confirmDeleteOfflineTrack = track },
+                  removeContentDescription = "Delete offline MP3"
+                )
+              }
+            }
+          }
+
+          OstLibrarySection.ALL_OST,
+          OstLibrarySection.MY_TRACKS -> {
+            // Search & Action Controls
+            item {
+              Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = {
+                      Text(
+                        text = "Filter tracks or search KHInsider...",
+                        color = palette.textMuted,
+                        maxLines = 1
+                      )
+                    },
+                    leadingIcon = {
+                      Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Search OST",
+                        tint = palette.accentMain
+                      )
+                    },
+                    trailingIcon = {
+                      if (searchQuery.isNotBlank()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                          Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Clear search",
+                            tint = palette.textMuted
+                          )
+                        }
+                      }
+                    },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                      focusedContainerColor = palette.inputBg,
+                      unfocusedContainerColor = palette.inputBg,
+                      focusedTextColor = palette.inputText,
+                      unfocusedTextColor = palette.inputText,
+                      focusedBorderColor = palette.accentMain,
+                      unfocusedBorderColor = palette.borderColor
+                    ),
+                    modifier = Modifier
+                      .weight(1f)
+                      .testTag("music_search_input")
+                  )
+
+                  if (searchQuery.isNotBlank()) {
+                    Button(
+                      onClick = {
+                        onSearchKhinsiderAlbums(searchQuery)
+                        albumBrowserDialogVisible = true
+                      },
+                      enabled = !isSearchingKhinsider,
+                      colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accentMain,
+                        contentColor = palette.onAccent
+                      ),
+                      modifier = Modifier
+                        .heightIn(min = 52.dp)
+                        .testTag("music_remote_search_btn")
+                    ) {
+                      if (isSearchingKhinsider || isRemoteSearching) {
+                        CircularProgressIndicator(
+                          modifier = Modifier.size(18.dp),
+                          strokeWidth = 2.dp,
+                          color = palette.onAccent
+                        )
+                      } else {
+                        Text("ALBUMS", fontWeight = FontWeight.Black)
+                      }
+                    }
+                  }
+                }
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  // Add Local Audio / Stream URL button
+                  Row(
+                    modifier = Modifier
+                      .weight(1f)
+                      .heightIn(min = 48.dp)
+                      .clip(RoundedCornerShape(4.dp))
+                      .background(surfaceBg)
+                      .border(1.5.dp, palette.accentMain, RoundedCornerShape(4.dp))
+                      .clickable(role = Role.Button) { addCustomDialogVisible = true }
+                      .minimumInteractiveComponentSize()
+                      .padding(horizontal = 10.dp)
+                      .testTag("music_add_custom_btn"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                  ) {
+                    Icon(
+                      imageVector = Icons.Default.Add,
+                      contentDescription = null,
+                      tint = palette.accentMain,
+                      modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = "ADD AUDIO / URL",
+                      style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 11.sp,
+                        color = surfaceText
+                      ),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+
+                  // Download Section Tracks button
+                  if (filteredTracks.isNotEmpty()) {
+                    Row(
+                      modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(surfaceBg)
+                        .border(1.5.dp, surfaceBorder.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                        .clickable(role = Role.Button) { onDownloadBatch(filteredTracks) }
+                        .minimumInteractiveComponentSize()
+                        .padding(horizontal = 10.dp)
+                        .testTag("music_download_section_btn"),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                      Icon(
+                        imageVector = PersonaIcons.Download,
+                        contentDescription = null,
+                        tint = palette.accentMain,
+                        modifier = Modifier.size(16.dp)
+                      )
+                      Text(
+                        text = "SAVE ALL",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                          fontWeight = FontWeight.ExtraBold,
+                          fontSize = 11.sp,
+                          color = surfaceText
+                        ),
+                        maxLines = 1
+                      )
+                    }
+                  }
+
+                  // Refresh API Catalog button
+                  Box(
+                    modifier = Modifier
+                      .size(48.dp)
+                      .clip(RoundedCornerShape(4.dp))
+                      .background(surfaceBg)
+                      .border(1.5.dp, surfaceBorder.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                      .clickable(role = Role.Button) { onRefreshSection() }
+                      .minimumInteractiveComponentSize()
+                      .testTag("music_refresh_btn"),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    if (loadState is OstSectionLoadState.Loading) {
+                      CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = palette.accentMain
+                      )
+                    } else {
+                      Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh OST catalog",
+                        tint = palette.accentMain
+                      )
                     }
                   }
                 }
               }
             }
-          }
-          else -> {
-            itemsIndexed(
-              items = filteredTracks,
-              key = { _, item -> item.id }
-            ) { index, track ->
-              val isCurrent = playbackState.currentTrack?.id == track.id
-              val isResolving = playbackState.resolvingTrackId == track.id
-              OstTrackRowCard(
-                index = index + 1,
-                track = track,
-                isCurrent = isCurrent,
-                isPlaying = isCurrent && playbackState.isPlaying,
-                isResolving = isResolving,
-                surfaceBg = surfaceBg,
-                surfaceBorder = surfaceBorder,
-                surfaceText = surfaceText,
-                surfaceMuted = surfaceMuted,
-                onClick = {
-                  if (isCurrent) {
-                    onTogglePlayPause()
-                  } else {
-                    onPlayTrack(track, filteredTracks)
+
+            // KHInsider Active Album & Source Switcher Banner
+            item {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(6.dp))
+                  .background(surfaceBg)
+                  .border(1.dp, surfaceBorder.copy(alpha = 0.65f), RoundedCornerShape(6.dp))
+                  .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Column(
+                    modifier = Modifier
+                      .weight(1f)
+                      .padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                      val sourceAccent = gameAccentColor(selectedGame)
+                      Box(
+                        modifier = Modifier
+                          .clip(RoundedCornerShape(3.dp))
+                          .background(
+                            if (activeSectionSource == OstSourceType.KHINSIDER) {
+                              sourceAccent.copy(alpha = 0.24f)
+                            } else {
+                              surfaceMuted.copy(alpha = 0.2f)
+                            }
+                          )
+                          .border(
+                            1.dp,
+                            if (activeSectionSource == OstSourceType.KHINSIDER) sourceAccent else surfaceMuted,
+                            RoundedCornerShape(3.dp)
+                          )
+                          .padding(horizontal = 5.dp, vertical = 1.dp)
+                      ) {
+                        Text(
+                          text = if (activeSectionSource == OstSourceType.KHINSIDER) {
+                            "KHINSIDER • FULL MP3"
+                          } else {
+                            "30S PREVIEW FALLBACK"
+                          },
+                          style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            color = surfaceText
+                          )
+                        )
+                      }
+                      if (loadState is OstSectionLoadState.Ready && loadState.fromCache) {
+                        Text(
+                          text = "CACHED",
+                          style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = surfaceMuted
+                          )
+                        )
+                      }
+                    }
+                    Text(
+                      text = when {
+                        showCustomTracksOnly -> "Custom Local & URL Tracks (${customForSection.size})"
+                        activeSectionSource == OstSourceType.KHINSIDER && activeAlbum != null -> activeAlbum.title
+                        activeSectionSource == OstSourceType.ITUNES_PREVIEW -> "${selectedVersion.shortLabelFor(selectedGame)} (iTunes 30s Fallback)"
+                        else -> "${selectedVersion.shortLabelFor(selectedGame)} Full OST"
+                      },
+                      style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.5.sp,
+                        color = surfaceText
+                      ),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    val subNote = when {
+                      showCustomTracksOnly -> "Saved locally for ${selectedVersion.shortLabelFor(selectedGame)}."
+                      loadState is OstSectionLoadState.Ready && !loadState.fallbackNote.isNullOrBlank() -> loadState.fallbackNote
+                      activeSectionSource == OstSourceType.KHINSIDER -> "Tap any track to stream, Download for offline MP3s, or + Playlist."
+                      else -> "30s preview fallback active. Tap Albums to switch or retry KHInsider."
+                    }
+                    Text(
+                      text = subNote,
+                      style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 10.5.sp,
+                        color = surfaceMuted
+                      ),
+                      maxLines = 2,
+                      overflow = TextOverflow.Ellipsis
+                    )
                   }
-                },
-                onDeleteCustom = if (track.isCustom) {
-                  { onDeleteCustomTrack(track.id) }
-                } else null
-              )
+
+                  OutlinedButton(
+                    onClick = { albumBrowserDialogVisible = true },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier
+                      .heightIn(min = 48.dp)
+                      .testTag("music_khinsider_albums_btn")
+                  ) {
+                    Text(
+                      text = "ALBUMS",
+                      fontWeight = FontWeight.Black,
+                      fontSize = 11.sp,
+                      color = palette.accentMain
+                    )
+                  }
+                }
+              }
+            }
+
+            // Tracklist states
+            when {
+              filteredTracks.isEmpty() && loadState is OstSectionLoadState.Loading && !showCustomTracksOnly -> {
+                item {
+                  Box(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(6.dp))
+                      .background(surfaceBg)
+                      .border(1.dp, surfaceBorder.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                      .padding(28.dp),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Column(
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                      CircularProgressIndicator(color = palette.accentMain)
+                      Text(
+                        text = "Scanning KHInsider for ${selectedVersion.shortLabelFor(selectedGame)}...",
+                        color = surfaceText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
+                      )
+                    }
+                  }
+                }
+              }
+              filteredTracks.isEmpty() && loadState is OstSectionLoadState.Error && !showCustomTracksOnly -> {
+                item {
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(6.dp))
+                      .background(surfaceBg)
+                      .border(1.5.dp, SeverDangerRed.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+                      .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                  ) {
+                    Text(
+                      text = loadState.message,
+                      color = surfaceText,
+                      style = MaterialTheme.typography.bodyMedium,
+                      textAlign = TextAlign.Center
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Button(
+                        onClick = onRetryKhinsider,
+                        colors = ButtonDefaults.buttonColors(
+                          containerColor = palette.accentMain,
+                          contentColor = palette.onAccent
+                        ),
+                        modifier = Modifier.testTag("music_retry_btn")
+                      ) {
+                        Text("RETRY KHINSIDER", fontWeight = FontWeight.Bold)
+                      }
+                      OutlinedButton(onClick = onUseItunesFallback) {
+                        Text("30S FALLBACK", color = surfaceText)
+                      }
+                    }
+                  }
+                }
+              }
+              filteredTracks.isEmpty() -> {
+                item {
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(6.dp))
+                      .background(surfaceBg)
+                      .border(1.dp, surfaceBorder.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                      .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                    Text(
+                      text = when {
+                        showCustomTracksOnly -> "No custom tracks added for ${selectedVersion.shortLabelFor(selectedGame)} yet."
+                        searchQuery.isNotBlank() -> "No tracks matching \"$searchQuery\" in this album."
+                        else -> "No tracks loaded yet."
+                      },
+                      color = surfaceMuted,
+                      style = MaterialTheme.typography.bodyMedium,
+                      textAlign = TextAlign.Center
+                    )
+                    if (searchQuery.isNotBlank() && !showCustomTracksOnly) {
+                      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                          onClick = {
+                            onSearchKhinsiderAlbums(searchQuery)
+                            albumBrowserDialogVisible = true
+                          },
+                          colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accentMain,
+                            contentColor = palette.onAccent
+                          )
+                        ) {
+                          Text("SEARCH KHINSIDER", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(onClick = { onRemoteSearch(searchQuery) }) {
+                          Text("30S PREVIEW API", color = surfaceText)
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+              else -> {
+                itemsIndexed(
+                  items = filteredTracks,
+                  key = { _, item -> item.id }
+                ) { index, track ->
+                  val isCurrent = playbackState.currentTrack?.id == track.id
+                  val isResolving = playbackState.resolvingTrackId == track.id
+                  val dlState = downloadStates[track.id] ?: OstDownloadState.NotDownloaded
+                  OstTrackRowCard(
+                    index = index + 1,
+                    track = track,
+                    isCurrent = isCurrent,
+                    isPlaying = isCurrent && playbackState.isPlaying,
+                    isResolving = isResolving,
+                    downloadState = dlState,
+                    surfaceBg = surfaceBg,
+                    surfaceBorder = surfaceBorder,
+                    surfaceText = surfaceText,
+                    surfaceMuted = surfaceMuted,
+                    onClick = {
+                      if (isCurrent) {
+                        onTogglePlayPause()
+                      } else {
+                        onPlayTrack(track, filteredTracks)
+                      }
+                    },
+                    onAddToPlaylist = { playlistPickerTargetTrack = track },
+                    onDownloadClick = {
+                      if (dlState is OstDownloadState.Downloaded) {
+                        confirmDeleteOfflineTrack = track
+                      } else {
+                        onDownloadTrack(track)
+                      }
+                    },
+                    onRemoveTrack = if (track.isCustom) {
+                      { onDeleteCustomTrack(track.id) }
+                    } else null,
+                    removeContentDescription = "Delete custom track"
+                  )
+                }
+              }
             }
           }
         }
@@ -865,11 +1167,80 @@ fun MusicPlayerScreen(
       }
     )
   }
+
+  playlistPickerTargetTrack?.let { targetTrack ->
+    AddToPlaylistDialog(
+      track = targetTrack,
+      playlists = playlists,
+      onAddToExisting = { playlistId ->
+        onAddTrackToPlaylist(playlistId, targetTrack)
+      },
+      onCreateAndAdd = { newName ->
+        onCreatePlaylist(newName, targetTrack)
+        playlistPickerTargetTrack = null
+      },
+      onDismiss = { playlistPickerTargetTrack = null }
+    )
+  }
+
+  if (createPlaylistDialogVisible) {
+    CreateOrRenamePlaylistDialog(
+      title = "CREATE PLAYLIST",
+      confirmLabel = "CREATE",
+      onConfirm = { name ->
+        createPlaylistDialogVisible = false
+        onCreatePlaylist(name, null)
+      },
+      onDismiss = { createPlaylistDialogVisible = false }
+    )
+  }
+
+  renamingPlaylist?.let { targetPl ->
+    CreateOrRenamePlaylistDialog(
+      title = "RENAME PLAYLIST",
+      confirmLabel = "SAVE",
+      initialName = targetPl.name,
+      onConfirm = { newName ->
+        renamingPlaylist = null
+        onRenamePlaylist(targetPl.id, newName)
+      },
+      onDismiss = { renamingPlaylist = null }
+    )
+  }
+
+  confirmDeletePlaylist?.let { targetPl ->
+    ConfirmActionDialog(
+      title = "DELETE PLAYLIST",
+      message = "Delete \"${targetPl.name}\" (${targetPl.tracks.size} track(s))? Downloaded MP3s will stay in your Offline library.",
+      confirmLabel = "DELETE",
+      isDestructive = true,
+      onDismiss = { confirmDeletePlaylist = null },
+      onConfirm = {
+        confirmDeletePlaylist = null
+        onDeletePlaylist(targetPl.id)
+      }
+    )
+  }
+
+  confirmDeleteOfflineTrack?.let { targetTrack ->
+    ConfirmActionDialog(
+      title = "REMOVE OFFLINE MP3",
+      message = "Remove the offline saved copy of \"${targetTrack.title}\" from device storage?",
+      confirmLabel = "REMOVE",
+      isDestructive = true,
+      onDismiss = { confirmDeleteOfflineTrack = null },
+      onConfirm = {
+        confirmDeleteOfflineTrack = null
+        onDeleteOfflineTrack(targetTrack.id)
+      }
+    )
+  }
 }
 
 @Composable
 private fun NowPlayingDeckCard(
   playbackState: MusicPlaybackUiState,
+  currentDownloadState: OstDownloadState,
   surfaceBg: Color,
   surfaceBorder: Color,
   surfaceText: Color,
@@ -881,6 +1252,8 @@ private fun NowPlayingDeckCard(
   onToggleShuffle: () -> Unit,
   onCycleRepeat: () -> Unit,
   onStopPlayback: () -> Unit,
+  onAddToPlaylist: (OstTrack) -> Unit,
+  onDownloadTrack: (OstTrack) -> Unit,
   onOpenExternalUrl: (String) -> Unit
 ) {
   val palette = LocalPersonaPalette.current
@@ -1052,17 +1425,63 @@ private fun NowPlayingDeckCard(
         )
       }
 
-      IconButton(
-        onClick = onStopPlayback,
-        modifier = Modifier
-          .minimumInteractiveComponentSize()
-          .testTag("music_stop_btn")
+      Row(
+        verticalAlignment = Alignment.CenterVertically
       ) {
-        Icon(
-          imageVector = Icons.Default.Close,
-          contentDescription = "Stop music playback",
-          tint = surfaceMuted
-        )
+        IconButton(
+          onClick = { onAddToPlaylist(current) },
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("now_playing_add_to_playlist_btn")
+        ) {
+          Icon(
+            imageVector = PersonaIcons.PlaylistAdd,
+            contentDescription = "Add current song to playlist",
+            tint = gameAccent
+          )
+        }
+        IconButton(
+          onClick = { onDownloadTrack(current) },
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("now_playing_download_btn")
+        ) {
+          when (currentDownloadState) {
+            is OstDownloadState.Downloading -> {
+              CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                strokeWidth = 2.dp,
+                color = gameAccent
+              )
+            }
+            is OstDownloadState.Downloaded -> {
+              Icon(
+                imageVector = PersonaIcons.DownloadDone,
+                contentDescription = "Downloaded for offline playback",
+                tint = gameAccent
+              )
+            }
+            else -> {
+              Icon(
+                imageVector = PersonaIcons.Download,
+                contentDescription = "Download MP3 for offline",
+                tint = surfaceText
+              )
+            }
+          }
+        }
+        IconButton(
+          onClick = onStopPlayback,
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("music_stop_btn")
+        ) {
+          Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = "Stop music playback",
+            tint = surfaceMuted
+          )
+        }
       }
     }
 
@@ -1256,12 +1675,16 @@ private fun OstTrackRowCard(
   isCurrent: Boolean,
   isPlaying: Boolean,
   isResolving: Boolean,
+  downloadState: OstDownloadState,
   surfaceBg: Color,
   surfaceBorder: Color,
   surfaceText: Color,
   surfaceMuted: Color,
   onClick: () -> Unit,
-  onDeleteCustom: (() -> Unit)?
+  onAddToPlaylist: () -> Unit,
+  onDownloadClick: () -> Unit,
+  onRemoveTrack: (() -> Unit)?,
+  removeContentDescription: String = "Delete track"
 ) {
   val accent = gameAccentColor(track.game)
   val borderColor = if (isCurrent) accent else surfaceBorder.copy(alpha = 0.45f)
@@ -1270,20 +1693,20 @@ private fun OstTrackRowCard(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .heightIn(min = 64.dp)
+      .heightIn(min = 66.dp)
       .clip(RoundedCornerShape(6.dp))
       .background(cardBg)
       .border(if (isCurrent) 2.dp else 1.dp, borderColor, RoundedCornerShape(6.dp))
       .clickable(role = Role.Button, onClick = onClick)
       .minimumInteractiveComponentSize()
-      .padding(horizontal = 10.dp, vertical = 8.dp)
+      .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
       .testTag("music_track_row_${track.id}"),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp)
+    horizontalArrangement = Arrangement.spacedBy(8.dp)
   ) {
     // Track index / playing / resolving indicator
     Box(
-      modifier = Modifier.width(26.dp),
+      modifier = Modifier.width(24.dp),
       contentAlignment = Alignment.Center
     ) {
       when {
@@ -1307,7 +1730,7 @@ private fun OstTrackRowCard(
             text = (track.trackNumber.takeIf { it > 0 } ?: index).toString().padStart(2, '0'),
             style = MaterialTheme.typography.labelMedium.copy(
               fontWeight = FontWeight.Bold,
-              fontSize = 12.sp,
+              fontSize = 11.5.sp,
               color = surfaceMuted
             )
           )
@@ -1318,7 +1741,7 @@ private fun OstTrackRowCard(
     // Small artwork
     Box(
       modifier = Modifier
-        .size(44.dp)
+        .size(42.dp)
         .clip(RoundedCornerShape(4.dp))
         .background(accent.copy(alpha = 0.18f))
         .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(4.dp)),
@@ -1349,65 +1772,106 @@ private fun OstTrackRowCard(
         text = track.title,
         style = MaterialTheme.typography.titleSmall.copy(
           fontWeight = if (isCurrent) FontWeight.Black else FontWeight.Bold,
-          fontSize = 14.sp,
+          fontSize = 13.5.sp,
           color = if (isCurrent) accent else surfaceText
         ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
-      Text(
-        text = if (isResolving) {
-          "Fetching full MP3 stream..."
-        } else {
-          "${track.artist} • ${track.albumTitle}"
-        },
-        style = MaterialTheme.typography.bodySmall.copy(
-          fontSize = 11.5.sp,
-          color = if (isResolving) accent else surfaceMuted
-        ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+      ) {
+        Text(
+          text = when {
+            isResolving -> "Fetching full MP3 stream..."
+            downloadState is OstDownloadState.Downloading -> "Downloading ${downloadState.progressPercent}%..."
+            else -> "${track.artist} • ${if (track.durationMs > 0L) formatDurationMs(track.durationMs) else "MP3"}"
+          },
+          style = MaterialTheme.typography.bodySmall.copy(
+            fontSize = 11.sp,
+            color = if (isResolving || downloadState is OstDownloadState.Downloading) accent else surfaceMuted
+          ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f, fill = false)
+        )
+        if (downloadState is OstDownloadState.Downloaded) {
+          Text(
+            text = "OFFLINE",
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontSize = 8.5.sp,
+              fontWeight = FontWeight.Black,
+              color = accent
+            ),
+            modifier = Modifier
+              .clip(RoundedCornerShape(3.dp))
+              .background(accent.copy(alpha = 0.18f))
+              .padding(horizontal = 4.dp, vertical = 1.dp)
+          )
+        }
+      }
     }
 
-    Column(
-      horizontalAlignment = Alignment.End,
-      verticalArrangement = Arrangement.spacedBy(2.dp)
+    IconButton(
+      onClick = onAddToPlaylist,
+      modifier = Modifier
+        .minimumInteractiveComponentSize()
+        .testTag("music_add_to_playlist_${track.id}")
     ) {
-      Text(
-        text = if (track.durationMs > 0L) formatDurationMs(track.durationMs) else if (track.isCustom) "CUSTOM" else "MP3",
-        style = MaterialTheme.typography.labelSmall.copy(
-          fontSize = 10.5.sp,
-          fontWeight = FontWeight.Bold,
-          color = surfaceMuted
-        )
-      )
-      Text(
-        text = when {
-          track.sourceType == OstSourceType.KHINSIDER -> "FULL"
-          track.isCustom -> "CUSTOM"
-          track.isPreview -> "30S"
-          else -> "API"
-        },
-        style = MaterialTheme.typography.labelSmall.copy(
-          fontSize = 9.sp,
-          fontWeight = FontWeight.Black,
-          color = accent
-        )
+      Icon(
+        imageVector = PersonaIcons.PlaylistAdd,
+        contentDescription = "Add ${track.title} to playlist",
+        tint = accent,
+        modifier = Modifier.size(20.dp)
       )
     }
 
-    if (onDeleteCustom != null) {
+    IconButton(
+      onClick = onDownloadClick,
+      modifier = Modifier
+        .minimumInteractiveComponentSize()
+        .testTag("music_download_${track.id}")
+    ) {
+      when (downloadState) {
+        is OstDownloadState.Downloading -> {
+          CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp,
+            color = accent
+          )
+        }
+        is OstDownloadState.Downloaded -> {
+          Icon(
+            imageVector = PersonaIcons.DownloadDone,
+            contentDescription = "Saved offline",
+            tint = accent,
+            modifier = Modifier.size(20.dp)
+          )
+        }
+        else -> {
+          Icon(
+            imageVector = PersonaIcons.Download,
+            contentDescription = "Download MP3 to device",
+            tint = surfaceMuted,
+            modifier = Modifier.size(20.dp)
+          )
+        }
+      }
+    }
+
+    if (onRemoveTrack != null) {
       IconButton(
-        onClick = onDeleteCustom,
+        onClick = onRemoveTrack,
         modifier = Modifier
           .minimumInteractiveComponentSize()
-          .testTag("music_delete_custom_${track.id}")
+          .testTag("music_remove_track_${track.id}")
       ) {
         Icon(
           imageVector = PersonaIcons.DeleteOutline,
-          contentDescription = "Delete custom track",
-          tint = SeverDangerRed
+          contentDescription = removeContentDescription,
+          tint = SeverDangerRed,
+          modifier = Modifier.size(19.dp)
         )
       }
     }

@@ -1,12 +1,16 @@
 package com.example
 
 import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -80,6 +84,7 @@ import com.example.audio.PersonaSoundEngine
 import com.example.data.AppPreferences
 import com.example.data.CalendarEventsRepository
 import com.example.data.OstCatalogRepository
+import com.example.data.OstLibraryManager
 import com.example.data.PersonaRepository
 import com.example.data.attemptAutoSignIn
 import com.example.data.authStateFlow
@@ -88,6 +93,7 @@ import com.example.model.DayPeriod
 import com.example.model.LunarClockHelper
 import com.example.model.MainTab
 import com.example.model.MusicPlaybackUiState
+import com.example.model.OstLibrarySection
 import com.example.model.P4WeatherCondition
 import com.example.model.PersonaThemeMode
 import com.example.model.SocialLink
@@ -186,8 +192,11 @@ fun AppContent() {
             val appPreferences = AppPreferences(app)
             val calendarEventsRepo = CalendarEventsRepository(app)
             val ostCatalogRepo = OstCatalogRepository(appPreferences)
+            val ostLibraryManager = OstLibraryManager(app, appPreferences, ostCatalogRepo)
             val musicPlayer = PersonaMusicPlayer(
               context = app,
+              initialBackgroundAudioEnabled = appPreferences.backgroundAudioEnabled,
+              offlineUriLookup = { trackId -> ostLibraryManager.offlineUriForTrack(trackId) },
               trackStreamResolver = { track, force ->
                 ostCatalogRepo.resolveKhinsiderTrackStream(track, forceRefresh = force)
               }
@@ -198,6 +207,7 @@ fun AppContent() {
               appPreferences = appPreferences,
               calendarEventsRepository = calendarEventsRepo,
               ostCatalogRepository = ostCatalogRepo,
+              ostLibraryManager = ostLibraryManager,
               musicPlayer = musicPlayer,
               currentUserId = uid
             )
@@ -272,7 +282,35 @@ fun SLinkMainApp(
   val ostRemoteSearchResults by viewModel.ostRemoteSearchResults.collectAsStateWithLifecycle()
   val ostRemoteSearching by viewModel.ostRemoteSearching.collectAsStateWithLifecycle()
   val customOstTracks by viewModel.customOstTracks.collectAsStateWithLifecycle()
+  val backgroundAudioEnabled by viewModel.backgroundAudioEnabled.collectAsStateWithLifecycle()
+  val musicLibrarySection by viewModel.musicLibrarySection.collectAsStateWithLifecycle()
+  val selectedPlaylistId by viewModel.selectedPlaylistId.collectAsStateWithLifecycle()
+  val ostDownloadStates by viewModel.ostDownloadStates.collectAsStateWithLifecycle()
+  val offlineOstRecords by viewModel.offlineOstRecords.collectAsStateWithLifecycle()
+  val ostPlaylists by viewModel.ostPlaylists.collectAsStateWithLifecycle()
   val musicPlaybackState by viewModel.musicPlaybackState.collectAsStateWithLifecycle()
+
+  val notificationPermissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission()
+  ) { granted ->
+    if (!granted) {
+      viewModel.showToast("NOTIFICATION CONTROLS DISABLED — AUDIO STILL PLAYS")
+    }
+  }
+  var promptedNotificationPerm by remember { mutableStateOf(false) }
+
+  fun ensureBackgroundNotificationPermissionIfNeeded() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !promptedNotificationPerm) {
+      val granted = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS
+      ) == PackageManager.PERMISSION_GRANTED
+      if (!granted) {
+        promptedNotificationPerm = true
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      }
+    }
+  }
 
   val calendarPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -495,47 +533,87 @@ fun SLinkMainApp(
               }
             )
 
-            MainTab.MUSIC -> MusicPlayerScreen(
-              selectedGame = selectedMusicGame,
-              selectedVersion = selectedMusicVersion,
-              searchQuery = musicSearchQuery,
-              showCustomTracksOnly = showCustomTracksOnly,
-              catalogBySection = ostCatalogBySection,
-              loadStateBySection = ostLoadStateBySection,
-              activeAlbumBySection = khinsiderActiveAlbumBySection,
-              albumVariantsBySection = khinsiderAlbumVariantsBySection,
-              khinsiderSearchResults = khinsiderAlbumSearchResults,
-              isSearchingKhinsider = isSearchingKhinsiderAlbums,
-              remoteSearchResults = ostRemoteSearchResults,
-              isRemoteSearching = ostRemoteSearching,
-              customTracks = customOstTracks,
-              playbackState = musicPlaybackState,
-              onSelectGame = { viewModel.selectMusicGame(it) },
-              onSelectVersion = { viewModel.selectMusicVersion(it) },
-              onSearchQueryChange = { viewModel.updateMusicSearchQuery(it) },
-              onRemoteSearch = { viewModel.searchOstRemote(it) },
-              onSearchKhinsiderAlbums = { viewModel.searchKhinsiderAlbums(it) },
-              onSelectKhinsiderAlbum = { viewModel.selectKhinsiderAlbumVariant(it) },
-              onRetryKhinsider = { viewModel.retryKhinsiderSection() },
-              onUseItunesFallback = { viewModel.switchSectionToItunesFallback() },
-              onToggleCustomOnly = { viewModel.toggleCustomTracksOnly() },
-              onRefreshSection = { viewModel.ensureOstSectionLoaded(forceRefresh = true) },
-              onPlayTrack = { track, queue -> viewModel.playOstTrack(track, queue) },
-              onTogglePlayPause = { viewModel.toggleMusicPlayPause() },
-              onSkipNext = { viewModel.skipMusicNext() },
-              onSkipPrevious = { viewModel.skipMusicPrevious() },
-              onSeekTo = { viewModel.seekMusicTo(it) },
-              onToggleShuffle = { viewModel.toggleMusicShuffle() },
-              onCycleRepeat = { viewModel.cycleMusicRepeatMode() },
-              onStopPlayback = { viewModel.stopMusicPlayback() },
-              onAddCustomLocalTrack = { uri, title, artist, game, version, displayName ->
-                viewModel.addCustomLocalAudioTrack(uri, title, artist, game, version, displayName)
-              },
-              onAddCustomStreamUrlTrack = { title, artist, url, game, version ->
-                viewModel.addCustomStreamUrlTrack(title, artist, url, game, version)
-              },
-              onDeleteCustomTrack = { viewModel.deleteCustomOstTrack(it) }
-            )
+            MainTab.MUSIC -> {
+              if (musicLibrarySection == OstLibrarySection.PLAYLISTS && selectedPlaylistId != null) {
+                BackHandler {
+                  viewModel.closePlaylist()
+                }
+              }
+              MusicPlayerScreen(
+                selectedGame = selectedMusicGame,
+                selectedVersion = selectedMusicVersion,
+                searchQuery = musicSearchQuery,
+                showCustomTracksOnly = showCustomTracksOnly,
+                librarySection = musicLibrarySection,
+                selectedPlaylistId = selectedPlaylistId,
+                backgroundAudioEnabled = backgroundAudioEnabled,
+                catalogBySection = ostCatalogBySection,
+                loadStateBySection = ostLoadStateBySection,
+                activeAlbumBySection = khinsiderActiveAlbumBySection,
+                albumVariantsBySection = khinsiderAlbumVariantsBySection,
+                khinsiderSearchResults = khinsiderAlbumSearchResults,
+                isSearchingKhinsider = isSearchingKhinsiderAlbums,
+                remoteSearchResults = ostRemoteSearchResults,
+                isRemoteSearching = ostRemoteSearching,
+                customTracks = customOstTracks,
+                downloadStates = ostDownloadStates,
+                offlineRecords = offlineOstRecords,
+                playlists = ostPlaylists,
+                playbackState = musicPlaybackState,
+                onSelectGame = { viewModel.selectMusicGame(it) },
+                onSelectVersion = { viewModel.selectMusicVersion(it) },
+                onSelectLibrarySection = { viewModel.selectMusicLibrarySection(it) },
+                onToggleBackgroundAudio = { enabled ->
+                  if (enabled) ensureBackgroundNotificationPermissionIfNeeded()
+                  viewModel.setBackgroundAudioEnabled(enabled)
+                },
+                onSearchQueryChange = { viewModel.updateMusicSearchQuery(it) },
+                onRemoteSearch = { viewModel.searchOstRemote(it) },
+                onSearchKhinsiderAlbums = { viewModel.searchKhinsiderAlbums(it) },
+                onSelectKhinsiderAlbum = { viewModel.selectKhinsiderAlbumVariant(it) },
+                onRetryKhinsider = { viewModel.retryKhinsiderSection() },
+                onUseItunesFallback = { viewModel.switchSectionToItunesFallback() },
+                onToggleCustomOnly = { viewModel.toggleCustomTracksOnly() },
+                onRefreshSection = { viewModel.ensureOstSectionLoaded(forceRefresh = true) },
+                onPlayTrack = { track, queue ->
+                  if (backgroundAudioEnabled) ensureBackgroundNotificationPermissionIfNeeded()
+                  viewModel.playOstTrack(track, queue)
+                },
+                onTogglePlayPause = {
+                  if (backgroundAudioEnabled) ensureBackgroundNotificationPermissionIfNeeded()
+                  viewModel.toggleMusicPlayPause()
+                },
+                onSkipNext = { viewModel.skipMusicNext() },
+                onSkipPrevious = { viewModel.skipMusicPrevious() },
+                onSeekTo = { viewModel.seekMusicTo(it) },
+                onToggleShuffle = { viewModel.toggleMusicShuffle() },
+                onCycleRepeat = { viewModel.cycleMusicRepeatMode() },
+                onStopPlayback = { viewModel.stopMusicPlayback() },
+                onDownloadTrack = { viewModel.downloadOstTrack(it) },
+                onDownloadBatch = { viewModel.downloadTracksOfflineBatch(it) },
+                onDeleteOfflineTrack = { viewModel.deleteOfflineOstTrack(it) },
+                onOpenPlaylist = { viewModel.openPlaylist(it) },
+                onClosePlaylist = { viewModel.closePlaylist() },
+                onCreatePlaylist = { name, initialTrack -> viewModel.createPlaylist(name, initialTrack) },
+                onRenamePlaylist = { id, newName -> viewModel.renamePlaylist(id, newName) },
+                onDeletePlaylist = { viewModel.deletePlaylist(it) },
+                onAddTrackToPlaylist = { playlistId, track -> viewModel.addTrackToPlaylist(playlistId, track) },
+                onRemoveTrackFromPlaylist = { playlistId, trackId ->
+                  viewModel.removeTrackFromPlaylist(playlistId, trackId)
+                },
+                onPlayPlaylist = { playlist, shuffle ->
+                  if (backgroundAudioEnabled) ensureBackgroundNotificationPermissionIfNeeded()
+                  viewModel.playPlaylist(playlist, shuffle)
+                },
+                onAddCustomLocalTrack = { uri, title, artist, game, version, displayName ->
+                  viewModel.addCustomLocalAudioTrack(uri, title, artist, game, version, displayName)
+                },
+                onAddCustomStreamUrlTrack = { title, artist, url, game, version ->
+                  viewModel.addCustomStreamUrlTrack(title, artist, url, game, version)
+                },
+                onDeleteCustomTrack = { viewModel.deleteCustomOstTrack(it) }
+              )
+            }
 
             MainTab.SYSTEM -> {
               val activeBondCount = (linksState as? com.example.model.UiState.Success)?.data?.size ?: 0
@@ -544,6 +622,7 @@ fun SLinkMainApp(
                 hasCustomAudio = hasCustomAudio,
                 sfxEnabled = sfxEnabled,
                 bgmEnabled = bgmEnabled,
+                backgroundAudioEnabled = backgroundAudioEnabled,
                 romanceRouteEnabled = romanceRouteEnabled,
                 allowDuplicateArcana = allowDuplicateArcana,
                 afterSchoolStartMinutes = afterSchoolStartMinutes,
@@ -558,6 +637,10 @@ fun SLinkMainApp(
                 onSelectTheme = { viewModel.setTheme(it) },
                 onToggleSfx = { viewModel.setSfxEnabled(it) },
                 onToggleBgm = { viewModel.setBgmEnabled(it) },
+                onToggleBackgroundAudio = { enabled ->
+                  if (enabled) ensureBackgroundNotificationPermissionIfNeeded()
+                  viewModel.setBackgroundAudioEnabled(enabled)
+                },
                 onToggleRomanceRoute = { viewModel.setRomanceRouteEnabled(it) },
                 onToggleAllowDuplicateArcana = { viewModel.setAllowDuplicateArcana(it) },
                 onUpdateAfterSchoolStartMinutes = { viewModel.setAfterSchoolStartMinutes(it) },

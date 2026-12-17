@@ -11,6 +11,7 @@ import com.example.data.CalendarCountdownHelper
 import com.example.data.CalendarEventsRepository
 import com.example.data.CalendarReminderSnapshot
 import com.example.data.OstCatalogRepository
+import com.example.data.OstLibraryManager
 import com.example.data.PersonaRepository
 import com.example.model.BondSortOption
 import com.example.model.DayPeriod
@@ -18,7 +19,11 @@ import com.example.model.LunarClockHelper
 import com.example.model.MainTab
 import com.example.model.MidnightTvBlurb
 import com.example.model.MusicPlaybackUiState
+import com.example.model.OfflineOstRecord
 import com.example.model.OstAlbumSummary
+import com.example.model.OstDownloadState
+import com.example.model.OstLibrarySection
+import com.example.model.OstPlaylist
 import com.example.model.OstSectionKey
 import com.example.model.OstSectionLoadState
 import com.example.model.OstSourceType
@@ -106,6 +111,7 @@ class PersonaViewModel(
   private val appPreferences: AppPreferences,
   private val calendarEventsRepository: CalendarEventsRepository,
   private val ostCatalogRepository: OstCatalogRepository,
+  private val ostLibraryManager: OstLibraryManager,
   private val musicPlayer: PersonaMusicPlayer,
   private val currentUserId: String
 ) : ViewModel() {
@@ -251,6 +257,19 @@ class PersonaViewModel(
 
   private val _customOstTracks = MutableStateFlow(ostCatalogRepository.loadCustomTracks())
   val customOstTracks: StateFlow<List<OstTrack>> = _customOstTracks.asStateFlow()
+
+  private val _backgroundAudioEnabled = MutableStateFlow(appPreferences.backgroundAudioEnabled)
+  val backgroundAudioEnabled: StateFlow<Boolean> = _backgroundAudioEnabled.asStateFlow()
+
+  private val _musicLibrarySection = MutableStateFlow(OstLibrarySection.ALL_OST)
+  val musicLibrarySection: StateFlow<OstLibrarySection> = _musicLibrarySection.asStateFlow()
+
+  private val _selectedPlaylistId = MutableStateFlow<String?>(null)
+  val selectedPlaylistId: StateFlow<String?> = _selectedPlaylistId.asStateFlow()
+
+  val ostDownloadStates: StateFlow<Map<String, OstDownloadState>> = ostLibraryManager.downloadStates
+  val offlineOstRecords: StateFlow<List<OfflineOstRecord>> = ostLibraryManager.offlineRecords
+  val ostPlaylists: StateFlow<List<OstPlaylist>> = ostLibraryManager.playlists
 
   private val sessionLoadedKhinsiderSections = mutableSetOf<String>()
   private val preferredFallbackSections = mutableSetOf<String>()
@@ -1457,7 +1476,39 @@ class PersonaViewModel(
 
   fun toggleCustomTracksOnly() {
     soundEngine.playUiSwitch()
-    _showCustomTracksOnly.value = !_showCustomTracksOnly.value
+    val next = !_showCustomTracksOnly.value
+    _showCustomTracksOnly.value = next
+    _musicLibrarySection.value = if (next) OstLibrarySection.MY_TRACKS else OstLibrarySection.ALL_OST
+  }
+
+  fun selectMusicLibrarySection(section: OstLibrarySection) {
+    if (_musicLibrarySection.value != section) {
+      soundEngine.playUiSwitch()
+      _musicLibrarySection.value = section
+      _showCustomTracksOnly.value = (section == OstLibrarySection.MY_TRACKS)
+      if (section != OstLibrarySection.PLAYLISTS) {
+        _selectedPlaylistId.value = null
+      }
+    }
+  }
+
+  fun openPlaylist(playlistId: String) {
+    soundEngine.playMenuOpen()
+    _musicLibrarySection.value = OstLibrarySection.PLAYLISTS
+    _selectedPlaylistId.value = playlistId
+  }
+
+  fun closePlaylist() {
+    soundEngine.playMenuClose()
+    _selectedPlaylistId.value = null
+  }
+
+  fun setBackgroundAudioEnabled(enabled: Boolean) {
+    soundEngine.playUiSwitch()
+    appPreferences.backgroundAudioEnabled = enabled
+    _backgroundAudioEnabled.value = enabled
+    musicPlayer.setBackgroundAudioEnabled(enabled)
+    showToast(if (enabled) "BACKGROUND AUDIO ON" else "BACKGROUND AUDIO OFF")
   }
 
   fun ensureOstSectionLoaded(
@@ -1806,6 +1857,118 @@ class PersonaViewModel(
       musicPlayer.stopPlayback()
     }
     showToast("CUSTOM TRACK REMOVED")
+  }
+
+  fun downloadOstTrack(track: OstTrack) {
+    soundEngine.playUiPress()
+    viewModelScope.launch {
+      ostLibraryManager.downloadTrack(track)
+        .onSuccess { rec ->
+          val mb = String.format(java.util.Locale.US, "%.1f", rec.sizeBytes / (1024.0 * 1024.0))
+          showToast(
+            if (rec.exportedToDownloads) "SAVED OFFLINE & DOWNLOADS (${mb}MB)"
+            else "SAVED FOR OFFLINE (${mb}MB)"
+          )
+        }
+        .onFailure { err ->
+          showToast(err.localizedMessage ?: "UNABLE TO DOWNLOAD TRACK")
+        }
+    }
+  }
+
+  fun downloadTracksOfflineBatch(tracks: List<OstTrack>) {
+    val pending = tracks.count { ostLibraryManager.offlineUriForTrack(it.id) == null }
+    if (pending == 0) {
+      showToast("ALL TRACKS ALREADY SAVED OFFLINE")
+      return
+    }
+    soundEngine.playUiPress()
+    showToast("DOWNLOADING $pending TRACK(S) FOR OFFLINE...")
+    ostLibraryManager.downloadTracksSequentially(
+      tracks = tracks,
+      onAllFinished = { ok, total ->
+        if (total > 0) {
+          showToast("OFFLINE READY: $ok/$total TRACKS SAVED")
+        }
+      }
+    )
+  }
+
+  fun deleteOfflineOstTrack(trackId: String) {
+    soundEngine.playUiBack()
+    viewModelScope.launch {
+      ostLibraryManager.deleteOfflineTrack(trackId)
+      showToast("REMOVED FROM OFFLINE STORAGE")
+    }
+  }
+
+  fun createPlaylist(name: String, initialTrack: OstTrack? = null) {
+    soundEngine.playUiPress()
+    viewModelScope.launch {
+      val created = ostLibraryManager.createPlaylist(name, initialTrack)
+      if (initialTrack != null) {
+        showToast("ADDED TO \"${created.name.uppercase()}\"")
+      } else {
+        showToast("CREATED PLAYLIST \"${created.name.uppercase()}\"")
+      }
+    }
+  }
+
+  fun renamePlaylist(playlistId: String, newName: String) {
+    soundEngine.playUiPress()
+    viewModelScope.launch {
+      if (ostLibraryManager.renamePlaylist(playlistId, newName)) {
+        showToast("PLAYLIST RENAMED")
+      }
+    }
+  }
+
+  fun deletePlaylist(playlistId: String) {
+    soundEngine.playUiBack()
+    viewModelScope.launch {
+      if (_selectedPlaylistId.value == playlistId) {
+        _selectedPlaylistId.value = null
+      }
+      if (ostLibraryManager.deletePlaylist(playlistId)) {
+        showToast("PLAYLIST DELETED")
+      }
+    }
+  }
+
+  fun addTrackToPlaylist(playlistId: String, track: OstTrack) {
+    soundEngine.playUiPress()
+    viewModelScope.launch {
+      val playlistName = ostPlaylists.value.firstOrNull { it.id == playlistId }?.name ?: "Playlist"
+      val added = ostLibraryManager.addTrackToPlaylist(playlistId, track)
+      if (added) {
+        showToast("ADDED TO ${playlistName.uppercase()}")
+      } else {
+        showToast("ALREADY IN ${playlistName.uppercase()}")
+      }
+    }
+  }
+
+  fun removeTrackFromPlaylist(playlistId: String, trackId: String) {
+    soundEngine.playUiBack()
+    viewModelScope.launch {
+      if (ostLibraryManager.removeTrackFromPlaylist(playlistId, trackId)) {
+        showToast("REMOVED FROM PLAYLIST")
+      }
+    }
+  }
+
+  fun playPlaylist(playlist: OstPlaylist, shuffle: Boolean = false) {
+    if (playlist.tracks.isEmpty()) {
+      soundEngine.playUiBack()
+      showToast("PLAYLIST IS EMPTY")
+      return
+    }
+    soundEngine.playUiPress()
+    if (shuffle && !musicPlaybackState.value.shuffleEnabled) {
+      musicPlayer.toggleShuffle()
+    }
+    val startTrack = if (shuffle) playlist.tracks.random() else playlist.tracks.first()
+    musicPlayer.playTrack(startTrack, playlist.tracks)
   }
 
   override fun onCleared() {

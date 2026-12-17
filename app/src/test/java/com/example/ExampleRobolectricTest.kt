@@ -197,4 +197,121 @@ class ExampleRobolectricTest {
     assertEquals(com.example.model.OstSourceType.KHINSIDER, restored[key]?.firstOrNull()?.sourceType)
     assertEquals(true, restored[key]?.firstOrNull()?.requiresLazyResolution)
   }
+
+  @Test
+  fun `ost library parsing infers extensions sanitizes filenames and round trips offline records and playlists`() {
+    assertEquals("m4a", com.example.data.OstLibraryParsing.inferAudioExtension("https://example.com/track.M4A?token=1"))
+    assertEquals("ogg", com.example.data.OstLibraryParsing.inferAudioExtension("https://example.com/track.ogg#frag"))
+    assertEquals("mp3", com.example.data.OstLibraryParsing.inferAudioExtension("https://example.com/audio"))
+
+    val safeName = com.example.data.OstLibraryParsing.buildSafeFileName("kh_p5:1", "Beneath the Mask (Rain)!", "mp3")
+    assertEquals(true, safeName.endsWith(".mp3"))
+    assertEquals(false, safeName.contains(" "))
+    assertEquals(false, safeName.contains(":"))
+
+    val publicName = com.example.data.OstLibraryParsing.buildPublicDisplayFileName("Reach Out: Truth/Mix?", "mp3")
+    assertEquals("Reach Out_ Truth_Mix_.mp3", publicName)
+
+    val track = com.example.model.OstTrack(
+      id = "kh_p3r_01",
+      title = "It's Going Down Now",
+      artist = "Azumi Takahashi",
+      albumTitle = "Persona 3 Reload OST",
+      game = com.example.model.PersonaThemeMode.P3,
+      version = com.example.model.OstVersionTier.REMAKE,
+      streamUrl = "file:///data/user/0/app/files/ost_offline/kh_p3r_01.mp3",
+      durationMs = 186_000L,
+      trackNumber = 1,
+      isPreview = false,
+      sourceType = com.example.model.OstSourceType.KHINSIDER
+    )
+
+    val offlineRecord = com.example.model.OfflineOstRecord(
+      track = track,
+      localFilePath = "/data/user/0/app/files/ost_offline/kh_p3r_01.mp3",
+      sizeBytes = 4_200_000L,
+      exportedToDownloads = true,
+      downloadedAtMs = 1_700_000_000_000L
+    )
+    val offlineJson = com.example.data.OstLibraryParsing.serializeOfflineRecordsJson(listOf(offlineRecord))
+    val restoredRecords = com.example.data.OstLibraryParsing.parseOfflineRecordsJson(offlineJson)
+    assertEquals(1, restoredRecords.size)
+    assertEquals("It's Going Down Now", restoredRecords.first().track.title)
+    assertEquals(4_200_000L, restoredRecords.first().sizeBytes)
+    assertEquals(true, restoredRecords.first().exportedToDownloads)
+
+    val playlist = com.example.model.OstPlaylist(
+      id = "pl_velvet_1",
+      name = "Tartarus Bosses",
+      createdAtMs = 1_700_000_123_000L,
+      tracks = listOf(track)
+    )
+    val playlistJson = com.example.data.OstLibraryParsing.serializePlaylistsJson(listOf(playlist))
+    val restoredPlaylists = com.example.data.OstLibraryParsing.parsePlaylistsJson(playlistJson)
+    assertEquals(1, restoredPlaylists.size)
+    assertEquals("Tartarus Bosses", restoredPlaylists.first().name)
+    assertEquals(1, restoredPlaylists.first().tracks.size)
+    assertEquals("kh_p3r_01", restoredPlaylists.first().tracks.first().id)
+  }
+
+  @Test
+  fun `ost library manager handles custom playlist crud and background audio preference persists`() {
+    kotlinx.coroutines.runBlocking {
+      val context = ApplicationProvider.getApplicationContext<Context>()
+      val prefs = com.example.data.AppPreferences(context)
+      assertEquals(true, prefs.backgroundAudioEnabled)
+      prefs.backgroundAudioEnabled = false
+      assertEquals(false, prefs.backgroundAudioEnabled)
+      prefs.backgroundAudioEnabled = true
+
+      val repo = com.example.data.OstCatalogRepository(prefs)
+      val manager = com.example.data.OstLibraryManager(context, prefs, repo)
+
+      val track1 = com.example.model.OstTrack(
+        id = "track_1",
+        title = "Last Surprise",
+        artist = "Lyn",
+        albumTitle = "Persona 5 OST",
+        game = com.example.model.PersonaThemeMode.P5,
+        version = com.example.model.OstVersionTier.ORIGINAL,
+        streamUrl = "https://example.com/last_surprise.mp3",
+        durationMs = 230_000L,
+        isPreview = false,
+        sourceType = com.example.model.OstSourceType.KHINSIDER
+      )
+      val track2 = track1.copy(id = "track_2", title = "Take Over")
+
+      val created = manager.createPlaylist("Palace Stealth", initialTrack = track1)
+      assertEquals("Palace Stealth", created.name)
+      assertEquals(1, manager.playlists.value.first { it.id == created.id }.tracks.size)
+
+      // Duplicate add should be ignored
+      val dupAdded = manager.addTrackToPlaylist(created.id, track1)
+      assertEquals(false, dupAdded)
+      assertEquals(1, manager.playlists.value.first { it.id == created.id }.tracks.size)
+
+      // Distinct track add should succeed
+      val addedSecond = manager.addTrackToPlaylist(created.id, track2)
+      assertEquals(true, addedSecond)
+      assertEquals(2, manager.playlists.value.first { it.id == created.id }.tracks.size)
+
+      // Rename
+      assertEquals(true, manager.renamePlaylist(created.id, "Mementos Drive"))
+      assertEquals("Mementos Drive", manager.playlists.value.first { it.id == created.id }.name)
+
+      // Remove one track
+      assertEquals(true, manager.removeTrackFromPlaylist(created.id, track1.id))
+      assertEquals(listOf("track_2"), manager.playlists.value.first { it.id == created.id }.tracks.map { it.id })
+
+      // Verify persistence across new manager instance
+      val reloadedManager = com.example.data.OstLibraryManager(context, prefs, repo)
+      assertEquals("Mementos Drive", reloadedManager.playlists.value.first { it.id == created.id }.name)
+      assertEquals(1, reloadedManager.playlists.value.first { it.id == created.id }.tracks.size)
+
+      // Delete playlist
+      assertEquals(true, reloadedManager.deletePlaylist(created.id))
+      assertEquals(null, reloadedManager.playlists.value.firstOrNull { it.id == created.id })
+    }
+  }
 }
+

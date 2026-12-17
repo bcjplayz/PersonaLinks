@@ -1,11 +1,14 @@
 package com.example.audio
 
+import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -13,11 +16,14 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import com.example.data.KhinsiderClient
 import com.example.model.MusicPlaybackUiState
 import com.example.model.OstRepeatMode
 import com.example.model.OstSourceType
 import com.example.model.OstTrack
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,26 +41,44 @@ import kotlin.random.Random
 @OptIn(UnstableApi::class)
 class PersonaMusicPlayer(
   context: Context,
+  initialBackgroundAudioEnabled: Boolean = true,
+  private val offlineUriLookup: ((trackId: String) -> String?)? = null,
   private val trackStreamResolver: (suspend (track: OstTrack, forceRefresh: Boolean) -> Result<OstTrack>)? = null
 ) {
   var onTrackResolvedListener: ((OstTrack) -> Unit)? = null
+
   private val appContext = context.applicationContext
   private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   private val _playbackState = MutableStateFlow(MusicPlaybackUiState())
   val playbackState: StateFlow<MusicPlaybackUiState> = _playbackState.asStateFlow()
 
-  private var exoPlayer: ExoPlayer? = null
+  private var controllerFuture: ListenableFuture<MediaController>? = null
+  private var mediaController: MediaController? = null
+  private var fallbackExoPlayer: ExoPlayer? = null
+
+  private var pendingStartRequest: Pair<OstTrack, Boolean>? = null
   private var tickerJob: Job? = null
   private var resolveJob: Job? = null
   private var prefetchJob: Job? = null
   private var isReleased = false
 
+  private var backgroundAudioEnabled = initialBackgroundAudioEnabled
   private var ceremonyActive = false
   private var resumeAfterCeremony = false
   private var backgroundActive = false
   private var resumeAfterBackground = false
   private var retriedFreshResolveForTrackId: String? = null
+
+  init {
+    PersonaPlaybackBridge.backgroundAudioEnabled = initialBackgroundAudioEnabled
+    PersonaPlaybackBridge.onRemoteSkipNext = { skipNext() }
+    PersonaPlaybackBridge.onRemoteSkipPrevious = { skipPrevious() }
+    connectToPlaybackService()
+  }
+
+  private val activePlayer: Player?
+    get() = mediaController ?: fallbackExoPlayer
 
   private val playerListener = object : Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -73,7 +97,7 @@ class PersonaMusicPlayer(
     }
 
     override fun onPlaybackStateChanged(playbackStateCode: Int) {
-      val player = exoPlayer ?: return
+      val player = activePlayer ?: return
       when (playbackStateCode) {
         Player.STATE_BUFFERING -> {
           _playbackState.update { it.copy(isBuffering = true) }
@@ -105,7 +129,9 @@ class PersonaMusicPlayer(
     override fun onPlayerError(error: PlaybackException) {
       val current = _playbackState.value.currentTrack
       val queue = _playbackState.value.queue
+      val hasOfflineCopy = current != null && !offlineUriLookup?.invoke(current.id).isNullOrBlank()
       if (current != null &&
+        !hasOfflineCopy &&
         current.sourceType == OstSourceType.KHINSIDER &&
         !current.trackPageUrl.isNullOrBlank() &&
         retriedFreshResolveForTrackId != current.id &&
@@ -117,21 +143,79 @@ class PersonaMusicPlayer(
         return
       }
 
-      Log.w(TAG, "ExoPlayer playback error: ${error.errorCodeName}", error)
+      Log.w(TAG, "Media3 playback error: ${error.errorCodeName}", error)
       stopPositionTicker()
       _playbackState.update {
         it.copy(
           isPlaying = false,
           isBuffering = false,
           resolvingTrackId = null,
-          errorMessage = error.localizedMessage ?: "Unable to stream this track right now."
+          errorMessage = error.localizedMessage ?: "Unable to play this track right now."
         )
       }
     }
   }
 
-  private fun getOrCreatePlayer(): ExoPlayer {
-    val existing = exoPlayer
+  private fun connectToPlaybackService() {
+    if (controllerFuture != null) return
+    try {
+      val sessionToken = SessionToken(
+        appContext,
+        ComponentName(appContext, PersonaPlaybackService::class.java)
+      )
+      val future = MediaController.Builder(appContext, sessionToken).buildAsync()
+      controllerFuture = future
+      future.addListener(
+        {
+          if (isReleased) {
+            try {
+              MediaController.releaseFuture(future)
+            } catch (_: Exception) {
+            }
+            return@addListener
+          }
+          try {
+            val controller = future.get()
+            mediaController = controller
+            controller.addListener(playerListener)
+
+            val pending = pendingStartRequest
+            pendingStartRequest = null
+            if (pending != null) {
+              startMediaItemOnPlayer(controller, pending.first, pending.second)
+            } else {
+              // Sync initial state if service already had playback active
+              val dur = controller.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+              if (controller.isPlaying || controller.playWhenReady) {
+                _playbackState.update {
+                  it.copy(
+                    isPlaying = controller.isPlaying,
+                    durationMs = dur.coerceAtLeast(it.durationMs),
+                    positionMs = controller.currentPosition.coerceAtLeast(0L)
+                  )
+                }
+                if (controller.isPlaying) startPositionTicker()
+              }
+            }
+          } catch (e: Exception) {
+            Log.w(TAG, "MediaController connection unavailable, using fallback ExoPlayer: ${e.message}")
+            val fallback = getOrCreateFallbackPlayer()
+            val pending = pendingStartRequest
+            pendingStartRequest = null
+            if (pending != null) {
+              startMediaItemOnPlayer(fallback, pending.first, pending.second)
+            }
+          }
+        },
+        ContextCompat.getMainExecutor(appContext)
+      )
+    } catch (e: Exception) {
+      Log.w(TAG, "Failed initiating MediaController session: ${e.message}")
+    }
+  }
+
+  private fun getOrCreateFallbackPlayer(): ExoPlayer {
+    val existing = fallbackExoPlayer
     if (existing != null) return existing
 
     val httpDataSourceFactory = DefaultHttpDataSource.Factory()
@@ -144,7 +228,6 @@ class PersonaMusicPlayer(
       )
 
     val dataSourceFactory = DefaultDataSource.Factory(appContext, httpDataSourceFactory)
-
     val attrs = AudioAttributes.Builder()
       .setUsage(C.USAGE_MEDIA)
       .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -156,8 +239,24 @@ class PersonaMusicPlayer(
       .build()
       .apply {
         addListener(playerListener)
-        exoPlayer = this
+        fallbackExoPlayer = this
       }
+  }
+
+  fun setBackgroundAudioEnabled(enabled: Boolean) {
+    backgroundAudioEnabled = enabled
+    PersonaPlaybackBridge.backgroundAudioEnabled = enabled
+    if (!enabled && backgroundActive) {
+      mainScope.launch {
+        val player = activePlayer ?: return@launch
+        if (player.isPlaying || player.playWhenReady) {
+          resumeAfterBackground = true
+          player.playWhenReady = false
+          player.pause()
+          _playbackState.update { it.copy(isPlaying = false) }
+        }
+      }
+    }
   }
 
   fun playTrack(track: OstTrack, queue: List<OstTrack>) {
@@ -176,25 +275,35 @@ class PersonaMusicPlayer(
     forceRefresh: Boolean
   ) {
     resolveJob?.cancel()
-    val player = getOrCreatePlayer()
-    val shouldStartImmediately = !ceremonyActive && !backgroundActive
+    if (mediaController == null && fallbackExoPlayer == null) {
+      connectToPlaybackService()
+    }
+    val shouldStartImmediately = !ceremonyActive && (!backgroundActive || backgroundAudioEnabled)
     if (ceremonyActive) resumeAfterCeremony = true
-    if (backgroundActive) resumeAfterBackground = true
+    if (backgroundActive && !backgroundAudioEnabled) resumeAfterBackground = true
 
-    val needsResolve = (forceRefresh || track.streamUrl.isBlank()) &&
-      track.sourceType == OstSourceType.KHINSIDER &&
-      !track.trackPageUrl.isNullOrBlank() &&
+    val offlineUri = offlineUriLookup?.invoke(track.id)?.takeIf { it.isNotBlank() }
+    val effectiveTrack = if (offlineUri != null) {
+      track.copy(streamUrl = offlineUri)
+    } else {
+      track
+    }
+
+    val needsResolve = offlineUri == null &&
+      (forceRefresh || effectiveTrack.streamUrl.isBlank()) &&
+      effectiveTrack.sourceType == OstSourceType.KHINSIDER &&
+      !effectiveTrack.trackPageUrl.isNullOrBlank() &&
       trackStreamResolver != null
 
     _playbackState.update {
       it.copy(
-        currentTrack = track,
+        currentTrack = effectiveTrack,
         queue = queue,
         isPlaying = false,
         isBuffering = true,
-        resolvingTrackId = if (needsResolve) track.id else null,
+        resolvingTrackId = if (needsResolve) effectiveTrack.id else null,
         positionMs = 0L,
-        durationMs = track.durationMs.coerceAtLeast(0L),
+        durationMs = effectiveTrack.durationMs.coerceAtLeast(0L),
         pausedByCeremony = ceremonyActive,
         errorMessage = null
       )
@@ -202,10 +311,11 @@ class PersonaMusicPlayer(
 
     if (needsResolve) {
       resolveJob = mainScope.launch {
-        val resolvedResult = trackStreamResolver!!.invoke(track, forceRefresh)
+        val resolver = trackStreamResolver ?: return@launch
+        val resolvedResult = resolver.invoke(effectiveTrack, forceRefresh)
         if (isReleased) return@launch
         val activeTrack = _playbackState.value.currentTrack ?: return@launch
-        if (activeTrack.id != track.id) return@launch
+        if (activeTrack.id != effectiveTrack.id) return@launch
 
         resolvedResult
           .onSuccess { resolvedTrack ->
@@ -220,7 +330,10 @@ class PersonaMusicPlayer(
                 resolvingTrackId = null
               )
             }
-            startMediaItemOnPlayer(player, resolvedTrack, !ceremonyActive && !backgroundActive)
+            dispatchPlayToSessionOrPending(
+              resolvedTrack,
+              !ceremonyActive && (!backgroundActive || backgroundAudioEnabled)
+            )
           }
           .onFailure { err ->
             _playbackState.update {
@@ -236,15 +349,27 @@ class PersonaMusicPlayer(
       return
     }
 
-    startMediaItemOnPlayer(player, track, shouldStartImmediately)
+    dispatchPlayToSessionOrPending(effectiveTrack, shouldStartImmediately)
+  }
+
+  private fun dispatchPlayToSessionOrPending(track: OstTrack, shouldStartImmediately: Boolean) {
+    val player = activePlayer
+    if (player != null) {
+      startMediaItemOnPlayer(player, track, shouldStartImmediately)
+    } else {
+      pendingStartRequest = track to shouldStartImmediately
+    }
   }
 
   private fun startMediaItemOnPlayer(
-    player: ExoPlayer,
+    player: Player,
     track: OstTrack,
     shouldStartImmediately: Boolean
   ) {
-    if (track.streamUrl.isBlank()) {
+    val streamToPlay = offlineUriLookup?.invoke(track.id)?.takeIf { it.isNotBlank() }
+      ?: track.streamUrl
+
+    if (streamToPlay.isBlank()) {
       _playbackState.update {
         it.copy(
           isPlaying = false,
@@ -255,8 +380,23 @@ class PersonaMusicPlayer(
       }
       return
     }
+
     try {
-      val mediaItem = MediaItem.fromUri(Uri.parse(track.streamUrl))
+      val metadata = MediaMetadata.Builder()
+        .setTitle(track.title)
+        .setArtist(track.artist)
+        .setAlbumTitle(track.albumTitle)
+        .apply {
+          track.artworkUrl?.takeIf { it.isNotBlank() }?.let { setArtworkUri(Uri.parse(it)) }
+        }
+        .build()
+
+      val mediaItem = MediaItem.Builder()
+        .setMediaId(track.id)
+        .setUri(Uri.parse(streamToPlay))
+        .setMediaMetadata(metadata)
+        .build()
+
       player.setMediaItem(mediaItem)
       player.prepare()
       player.playWhenReady = shouldStartImmediately
@@ -285,6 +425,7 @@ class PersonaMusicPlayer(
     val idx = queue.indexOfFirst { it.id == current.id }
     val nextIdx = if (idx < 0 || idx >= queue.lastIndex) 0 else idx + 1
     val nextTrack = queue[nextIdx]
+    if (!offlineUriLookup?.invoke(nextTrack.id).isNullOrBlank()) return
     if (!nextTrack.requiresLazyResolution) return
 
     prefetchJob?.cancel()
@@ -308,11 +449,16 @@ class PersonaMusicPlayer(
       if (isReleased) return@launch
       val state = _playbackState.value
       val current = state.currentTrack ?: return@launch
-      val player = getOrCreatePlayer()
+      val player = activePlayer
 
       if (ceremonyActive) {
         resumeAfterCeremony = !resumeAfterCeremony
         _playbackState.update { it.copy(pausedByCeremony = true, isPlaying = false) }
+        return@launch
+      }
+
+      if (player == null) {
+        loadAndPlayTrackOnMain(current, state.queue, forceRefresh = false)
         return@launch
       }
 
@@ -363,7 +509,7 @@ class PersonaMusicPlayer(
       val state = _playbackState.value
       val queue = state.queue
       val current = state.currentTrack ?: return@launch
-      val player = exoPlayer
+      val player = activePlayer
       val currentPos = player?.currentPosition ?: state.positionMs
       if (currentPos > 3000L && player != null) {
         player.seekTo(0L)
@@ -382,10 +528,9 @@ class PersonaMusicPlayer(
     if (isReleased) return
     mainScope.launch {
       if (isReleased) return@launch
-      val player = exoPlayer ?: return@launch
+      val player = activePlayer ?: return@launch
       val maxDur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET }
         ?: _playbackState.value.durationMs
-        ?: 0L
       val clamped = if (maxDur > 0L) positionMs.coerceIn(0L, maxDur) else positionMs.coerceAtLeast(0L)
       player.seekTo(clamped)
       _playbackState.update { it.copy(positionMs = clamped) }
@@ -405,10 +550,11 @@ class PersonaMusicPlayer(
     mainScope.launch {
       resolveJob?.cancel()
       prefetchJob?.cancel()
+      pendingStartRequest = null
       stopPositionTicker()
       resumeAfterCeremony = false
       resumeAfterBackground = false
-      exoPlayer?.let { player ->
+      activePlayer?.let { player ->
         try {
           player.playWhenReady = false
           player.stop()
@@ -430,7 +576,7 @@ class PersonaMusicPlayer(
     mainScope.launch {
       if (isReleased || ceremonyActive == paused) return@launch
       ceremonyActive = paused
-      val player = exoPlayer
+      val player = activePlayer
       if (paused) {
         val wasPlaying = player != null && (player.isPlaying || player.playWhenReady)
         resumeAfterCeremony = wasPlaying || resumeAfterBackground
@@ -446,7 +592,7 @@ class PersonaMusicPlayer(
         }
       } else {
         _playbackState.update { it.copy(pausedByCeremony = false) }
-        if (resumeAfterCeremony && !backgroundActive && _playbackState.value.currentTrack != null) {
+        if (resumeAfterCeremony && (!backgroundActive || backgroundAudioEnabled) && _playbackState.value.currentTrack != null) {
           resumeAfterCeremony = false
           player?.let {
             it.playWhenReady = true
@@ -464,22 +610,27 @@ class PersonaMusicPlayer(
     mainScope.launch {
       if (isReleased) return@launch
       backgroundActive = !foreground
-      val player = exoPlayer
+      if (backgroundAudioEnabled) {
+        // Background Audio Mode is ON: allow uninterrupted media playback & lock-screen controls!
+        if (foreground) {
+          resumeAfterBackground = false
+        }
+        return@launch
+      }
+      val player = activePlayer ?: return@launch
       if (!foreground) {
-        val wasPlaying = player != null && (player.isPlaying || player.playWhenReady)
+        val wasPlaying = player.isPlaying || player.playWhenReady
         if (wasPlaying) {
           resumeAfterBackground = true
-          player?.playWhenReady = false
-          player?.pause()
+          player.playWhenReady = false
+          player.pause()
           _playbackState.update { it.copy(isPlaying = false) }
         }
       } else {
         if (resumeAfterBackground && !ceremonyActive && _playbackState.value.currentTrack != null) {
           resumeAfterBackground = false
-          player?.let {
-            it.playWhenReady = true
-            it.play()
-          }
+          player.playWhenReady = true
+          player.play()
         } else if (!ceremonyActive) {
           resumeAfterBackground = false
         }
@@ -491,12 +642,12 @@ class PersonaMusicPlayer(
     val state = _playbackState.value
     val current = state.currentTrack ?: return
     val queue = state.queue
-    val player = exoPlayer ?: return
+    val player = activePlayer ?: return
 
     when (state.repeatMode) {
       OstRepeatMode.ONE -> {
         player.seekTo(0L)
-        val canPlay = !ceremonyActive && !backgroundActive
+        val canPlay = !ceremonyActive && (!backgroundActive || backgroundAudioEnabled)
         player.playWhenReady = canPlay
         if (canPlay) player.play()
       }
@@ -553,7 +704,7 @@ class PersonaMusicPlayer(
     if (tickerJob?.isActive == true) return
     tickerJob = mainScope.launch {
       while (isActive && !isReleased) {
-        val player = exoPlayer
+        val player = activePlayer
         if (player != null && player.isPlaying) {
           val dur = player.duration.takeIf { it > 0L && it != C.TIME_UNSET }
             ?: _playbackState.value.durationMs
@@ -580,12 +731,25 @@ class PersonaMusicPlayer(
     resolveJob?.cancel()
     prefetchJob?.cancel()
     stopPositionTicker()
+    if (PersonaPlaybackBridge.onRemoteSkipNext != null) {
+      PersonaPlaybackBridge.onRemoteSkipNext = null
+    }
+    if (PersonaPlaybackBridge.onRemoteSkipPrevious != null) {
+      PersonaPlaybackBridge.onRemoteSkipPrevious = null
+    }
     try {
-      exoPlayer?.removeListener(playerListener)
-      exoPlayer?.release()
+      mediaController?.removeListener(playerListener)
+      mediaController = null
+      controllerFuture?.let { MediaController.releaseFuture(it) }
+      controllerFuture = null
+    } catch (_: Exception) {
+    }
+    try {
+      fallbackExoPlayer?.removeListener(playerListener)
+      fallbackExoPlayer?.release()
     } catch (_: Exception) {
     } finally {
-      exoPlayer = null
+      fallbackExoPlayer = null
     }
     mainScope.cancel()
   }
