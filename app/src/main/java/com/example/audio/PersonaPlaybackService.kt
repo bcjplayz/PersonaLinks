@@ -55,7 +55,7 @@ class PersonaPlaybackService : MediaSessionService() {
       .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
       .setAudioAttributes(attrs, true)
       .setHandleAudioBecomingNoisy(true)
-      .setWakeMode(C.WAKE_MODE_NETWORK)
+      .setWakeMode(C.WAKE_MODE_LOCAL)
       .build()
     exoPlayer = basePlayer
 
@@ -127,11 +127,11 @@ class PersonaPlaybackService : MediaSessionService() {
 
   override fun onDestroy() {
     mediaSession?.run {
-      exoPlayer?.release()
-      exoPlayer = null
       release()
       mediaSession = null
     }
+    exoPlayer?.release()
+    exoPlayer = null
     super.onDestroy()
   }
 }

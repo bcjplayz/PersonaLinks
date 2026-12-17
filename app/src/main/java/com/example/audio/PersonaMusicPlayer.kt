@@ -38,7 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 class PersonaMusicPlayer(
   context: Context,
   initialBackgroundAudioEnabled: Boolean = true,
@@ -78,7 +78,7 @@ class PersonaMusicPlayer(
   }
 
   private val activePlayer: Player?
-    get() = mediaController ?: fallbackExoPlayer
+    get() = mediaController?.takeIf { it.isConnected } ?: fallbackExoPlayer
 
   private val playerListener = object : Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -163,7 +163,18 @@ class PersonaMusicPlayer(
         appContext,
         ComponentName(appContext, PersonaPlaybackService::class.java)
       )
-      val future = MediaController.Builder(appContext, sessionToken).buildAsync()
+      val controllerListener = object : MediaController.Listener {
+        override fun onDisconnected(controller: MediaController) {
+          if (mediaController === controller) {
+            controller.removeListener(playerListener)
+            mediaController = null
+          }
+          controllerFuture = null
+        }
+      }
+      val future = MediaController.Builder(appContext, sessionToken)
+        .setListener(controllerListener)
+        .buildAsync()
       controllerFuture = future
       future.addListener(
         {
@@ -211,6 +222,7 @@ class PersonaMusicPlayer(
       )
     } catch (e: Exception) {
       Log.w(TAG, "Failed initiating MediaController session: ${e.message}")
+      getOrCreateFallbackPlayer()
     }
   }
 
@@ -311,7 +323,7 @@ class PersonaMusicPlayer(
 
     if (needsResolve) {
       resolveJob = mainScope.launch {
-        val resolver = trackStreamResolver ?: return@launch
+        val resolver = trackStreamResolver
         val resolvedResult = resolver.invoke(effectiveTrack, forceRefresh)
         if (isReleased) return@launch
         val activeTrack = _playbackState.value.currentTrack ?: return@launch
@@ -580,9 +592,9 @@ class PersonaMusicPlayer(
       if (paused) {
         val wasPlaying = player != null && (player.isPlaying || player.playWhenReady)
         resumeAfterCeremony = wasPlaying || resumeAfterBackground
-        if (wasPlaying) {
-          player?.playWhenReady = false
-          player?.pause()
+        if (wasPlaying && player != null) {
+          player.playWhenReady = false
+          player.pause()
         }
         _playbackState.update {
           it.copy(

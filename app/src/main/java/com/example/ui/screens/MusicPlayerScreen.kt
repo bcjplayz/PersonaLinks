@@ -175,6 +175,7 @@ fun MusicPlayerScreen(
   var renamingPlaylist by remember { mutableStateOf<OstPlaylist?>(null) }
   var confirmDeletePlaylist by remember { mutableStateOf<OstPlaylist?>(null) }
   var confirmDeleteOfflineTrack by remember { mutableStateOf<OstTrack?>(null) }
+  var confirmSaveAllTracks by remember { mutableStateOf<List<OstTrack>?>(null) }
 
   val sectionKey = remember(selectedGame, selectedVersion) {
     OstSectionKey(selectedGame, selectedVersion)
@@ -455,7 +456,11 @@ fun MusicPlayerScreen(
                   onBack = onClosePlaylist,
                   onPlayAll = { onPlayPlaylist(activePlaylist, false) },
                   onShufflePlay = { onPlayPlaylist(activePlaylist, true) },
-                  onDownloadAll = { onDownloadBatch(activePlaylist.tracks) },
+                  onDownloadAll = {
+                    if (activePlaylist.tracks.isNotEmpty()) {
+                      confirmSaveAllTracks = activePlaylist.tracks
+                    }
+                  },
                   onRename = { renamingPlaylist = activePlaylist },
                   onDelete = { confirmDeletePlaylist = activePlaylist }
                 )
@@ -492,7 +497,7 @@ fun MusicPlayerScreen(
               } else {
                 itemsIndexed(
                   items = activePlaylist.tracks,
-                  key = { _, item -> "pl_${activePlaylist.id}_${item.id}" }
+                  key = { index, item -> "pl_${activePlaylist.id}_${index}_${item.id}" }
                 ) { index, track ->
                   val isCurrent = playbackState.currentTrack?.id == track.id
                   val isResolving = playbackState.resolvingTrackId == track.id
@@ -629,7 +634,7 @@ fun MusicPlayerScreen(
             } else {
               itemsIndexed(
                 items = offlineTracks,
-                key = { _, item -> "off_${item.id}" }
+                key = { index, item -> "off_${index}_${item.id}" }
               ) { index, track ->
                 val isCurrent = playbackState.currentTrack?.id == track.id
                 val dlState = downloadStates[track.id] ?: OstDownloadState.NotDownloaded
@@ -776,39 +781,6 @@ fun MusicPlayerScreen(
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis
                     )
-                  }
-
-                  // Download Section Tracks button
-                  if (filteredTracks.isNotEmpty()) {
-                    Row(
-                      modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(surfaceBg)
-                        .border(1.5.dp, surfaceBorder.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
-                        .clickable(role = Role.Button) { onDownloadBatch(filteredTracks) }
-                        .minimumInteractiveComponentSize()
-                        .padding(horizontal = 10.dp)
-                        .testTag("music_download_section_btn"),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                      Icon(
-                        imageVector = PersonaIcons.Download,
-                        contentDescription = null,
-                        tint = palette.accentMain,
-                        modifier = Modifier.size(16.dp)
-                      )
-                      Text(
-                        text = "SAVE ALL",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                          fontWeight = FontWeight.ExtraBold,
-                          fontSize = 11.sp,
-                          color = surfaceText
-                        ),
-                        maxLines = 1
-                      )
-                    }
                   }
 
                   // Refresh API Catalog button
@@ -1070,7 +1042,7 @@ fun MusicPlayerScreen(
               else -> {
                 itemsIndexed(
                   items = filteredTracks,
-                  key = { _, item -> item.id }
+                  key = { index, item -> "${index}_${item.id}" }
                 ) { index, track ->
                   val isCurrent = playbackState.currentTrack?.id == track.id
                   val isResolving = playbackState.resolvingTrackId == track.id
@@ -1106,6 +1078,39 @@ fun MusicPlayerScreen(
                     } else null,
                     removeContentDescription = "Delete custom track"
                   )
+                }
+
+                item {
+                  val pendingCount = remember(filteredTracks, downloadStates) {
+                    filteredTracks.count { downloadStates[it.id] !is OstDownloadState.Downloaded }
+                  }
+                  OutlinedButton(
+                    onClick = { confirmSaveAllTracks = filteredTracks },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(top = 4.dp)
+                      .heightIn(min = 50.dp)
+                      .testTag("music_download_section_btn")
+                  ) {
+                    Icon(
+                      imageVector = PersonaIcons.Download,
+                      contentDescription = null,
+                      tint = palette.accentMain,
+                      modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = if (pendingCount > 0) {
+                        "SAVE ALL FOR OFFLINE ($pendingCount TRACKS)"
+                      } else {
+                        "ALL ${filteredTracks.size} TRACKS SAVED OFFLINE"
+                      },
+                      fontWeight = FontWeight.Black,
+                      fontSize = 12.sp,
+                      color = surfaceText
+                    )
+                  }
                 }
               }
             }
@@ -1235,6 +1240,27 @@ fun MusicPlayerScreen(
       }
     )
   }
+
+  confirmSaveAllTracks?.let { targetTracks ->
+    val pendingCount = targetTracks.count { downloadStates[it.id] !is OstDownloadState.Downloaded }
+    ConfirmActionDialog(
+      title = "SAVE ALL FOR OFFLINE",
+      message = if (pendingCount > 0) {
+        "Download $pendingCount MP3 track(s) from this list to your device and Downloads/SLink OST? This may take a moment and use network data."
+      } else {
+        "All ${targetTracks.size} track(s) in this list are already saved for offline playback."
+      },
+      confirmLabel = if (pendingCount > 0) "DOWNLOAD ALL" else "OK",
+      isDestructive = false,
+      onDismiss = { confirmSaveAllTracks = null },
+      onConfirm = {
+        confirmSaveAllTracks = null
+        if (pendingCount > 0) {
+          onDownloadBatch(targetTracks)
+        }
+      }
+    )
+  }
 }
 
 @Composable
@@ -1307,7 +1333,8 @@ private fun NowPlayingDeckCard(
   val totalMs = playbackState.durationMs.coerceAtLeast(current.durationMs).coerceAtLeast(1000L)
   var isDragging by remember(current.id) { mutableStateOf(false) }
   var dragPos by remember(current.id) { mutableFloatStateOf(0f) }
-  val sliderPos = if (isDragging) dragPos else playbackState.positionMs.coerceIn(0L, totalMs).toFloat()
+  val sliderPos = (if (isDragging) dragPos else playbackState.positionMs.coerceIn(0L, totalMs).toFloat())
+    .coerceIn(0f, totalMs.toFloat())
 
   Column(
     modifier = Modifier
